@@ -117,3 +117,15 @@ jobs:
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Add Direct APK Download Link to Actions Summary
+        run: |
+          {
+            echo "## Qalam Studio (قلم اسٹوڈیو) — Direct Android APK (No ZIP)"
+            echo ""
+            echo "### [Download Qalam-Studio-Android.apk (Direct .apk — Tap to Install)](https://github.com/${{ github.repository }}/releases/download/latest-apk/Qalam-Studio-Android.apk)"
+            echo ""
+            echo "- **Version:** \`v1.0.${{ github.run_number }}\`"
+            echo "- **Release Page:** https://github.com/${{ github.repository }}/releases/tag/latest-apk"
+            echo "- *(Note: GitHub automatically wraps the Artifacts box below into a \`.zip\`, so use the direct \`.apk\` link above!)*"
+          } >> "$GITHUB_STEP_SUMMARY"

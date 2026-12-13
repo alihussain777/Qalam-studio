@@ -4,6 +4,12 @@
   <p><strong>Pro Urdu Photo, Video, Calligraphy &amp; Captions Studio — Mobile-First (Android PWA) &amp; Desktop</strong></p>
 
   <p>
+    <a href="https://github.com/alihussain777/Qalam-studio/releases/download/latest-apk/Qalam-Studio-Android.apk">
+      <img src="https://img.shields.io/badge/Download%20Direct%20APK-Qalam--Studio--Android.apk-22C55E?style=for-the-badge&logo=android&logoColor=white" alt="Download Direct Android APK" />
+    </a>
+  </p>
+
+  <p>
     <img src="https://img.shields.io/badge/Urdu%20Fonts-50%2B%20Authentic-E5B85C?style=flat-square" alt="50+ Urdu Fonts" />
     <img src="https://img.shields.io/badge/React-19%20%2B%20TypeScript-61DAFB?style=flat-square" alt="React 19" />
     <img src="https://img.shields.io/badge/Android-Mobile%20PWA-22C55E?style=flat-square" alt="Android PWA" />
