@@ -90,7 +90,21 @@ async function generateIcons() {
     fs.writeFileSync(colorsXmlPath, colors, 'utf8');
   }
 
-  console.log('Generated all Android launcher icons from public/logo.png');
+  // Ensure windowBackground is matte obsidian #09090B behind native status/nav bar padding (zero white band!)
+  const stylesXmlPath = path.join(androidRes, 'values', 'styles.xml');
+  if (fs.existsSync(stylesXmlPath)) {
+    let styles = fs.readFileSync(stylesXmlPath, 'utf8');
+    if (!styles.includes('android:windowBackground')) {
+      styles = styles.replace(
+        /<style name="AppTheme\.NoActionBar"[^>]*>/,
+        (m) =>
+          `${m}\n        <item name="android:windowBackground">#09090B</item>\n        <item name="android:statusBarColor">#09090B</item>\n        <item name="android:navigationBarColor">#09090B</item>`
+      );
+      fs.writeFileSync(stylesXmlPath, styles, 'utf8');
+    }
+  }
+
+  console.log('Generated all Android launcher icons & dark system bar theme from public/logo.png');
 }
 
 function patchManifest() {

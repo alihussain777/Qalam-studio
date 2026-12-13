@@ -926,10 +926,11 @@ export function App() {
 
       {/* ===================== CLEAN MINIMAL TOP APP BAR (ANDROID + DESKTOP) ===================== */}
       <header
-        className="flex h-12 shrink-0 items-center justify-between gap-2 px-3 lg:h-13 lg:px-4"
+        className="flex min-h-[54px] shrink-0 items-center justify-between gap-2 px-3 lg:h-13 lg:px-4"
         style={{
           backgroundColor: 'var(--bg-panel)',
           borderBottom: '1px solid var(--border-subtle)',
+          paddingTop: 'env(safe-area-inset-top, 0px)',
         }}
       >
         {/* Left: Bespoke Background-Removed Qalam Logo + Mode Toggle */}
