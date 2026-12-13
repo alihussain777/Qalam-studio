@@ -135,8 +135,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
   const dims = ASPECT_DIMENSIONS[aspect];
-  const maxPreviewEdge = isMobile ? 840 : 1080;
-  const previewScale = Math.min(1, maxPreviewEdge / Math.max(dims.width, dims.height));
+  // Razor-sharp HiDPI backing resolution so Urdu Nastaliq text NEVER pixelates on Android AMOLED or pinch-resize!
+  const dpr = typeof window !== 'undefined' ? Math.min(2.25, window.devicePixelRatio || 1.5) : 1.5;
+  const targetMaxEdge = isMobile ? Math.round(1080 * Math.min(1.8, dpr)) : 1920;
+  const clampedMaxEdge = Math.max(1440, Math.min(2160, targetMaxEdge));
+  const previewScale = Math.min(1.4, clampedMaxEdge / Math.max(dims.width, dims.height));
   const canvasW = Math.round(dims.width * previewScale);
   const canvasH = Math.round(dims.height * previewScale);
 
@@ -165,7 +168,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const el = trashZoneRef.current;
     if (!el) return false;
     const r = el.getBoundingClientRect();
-    const pad = 28; // generous touch-friendly drop zone halo
+    const pad = 12; // intentional drop zone above canvas so 9:16 artwork edges are never obstructed
     return (
       clientX >= r.left - pad &&
       clientX <= r.right + pad &&
@@ -180,6 +183,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       const res = renderStudioFrame({
         ctx,
@@ -435,7 +440,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         drag.layerId,
         {
           x: Math.max(-0.15, Math.min(1.15, nextX)),
-          y: Math.max(-0.15, Math.min(1.18, nextY)),
+          y: Math.max(-0.22, Math.min(1.12, nextY)),
         },
         false
       );
@@ -580,87 +585,105 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         </div>
       )}
 
-      {/* Minimal Handcrafted Stage Action Strip */}
-      <div
-        className={`flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-full px-2 py-1 ${
-          isMobile ? 'mb-2' : 'mb-3'
-        }`}
-        style={{
-          backgroundColor: 'var(--bg-panel)',
-          border: '1px solid var(--border-subtle)',
-        }}
-      >
-        <button
-          type="button"
-          onClick={onTogglePlay}
-          className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition active:scale-95"
+      {/* Minimal Handcrafted Stage Action Strip OR Out-of-Canvas Drag-to-Delete Pill (never covers 9:16 artwork!) */}
+      {isDraggingMove ? (
+        <div
+          ref={trashZoneRef}
+          className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold shadow-lg transition-all duration-150 ${
+            isMobile ? 'mb-2' : 'mb-3'
+          }`}
           style={{
-            backgroundColor: isPlaying ? 'var(--accent)' : 'var(--bg-surface)',
-            color: isPlaying ? 'var(--accent-ink)' : 'var(--text-primary)',
+            backgroundColor: isOverTrash ? '#ef4444' : 'rgba(239, 68, 68, 0.14)',
+            border: isOverTrash ? '1.5px solid #fca5a5' : '1.5px dashed rgba(248, 113, 113, 0.65)',
+            color: isOverTrash ? '#ffffff' : '#f87171',
+            transform: isOverTrash ? 'scale(1.08)' : 'scale(1)',
           }}
         >
-          {isPlaying ? <Pause className="h-3 w-3 shrink-0" /> : <Play className="h-3 w-3 shrink-0" />}
-          <span>{isPlaying ? 'Pause' : mode === 'video' ? 'Play' : 'Animate'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onReplayAnim}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 hover:opacity-80"
-          style={{ color: 'var(--text-secondary)' }}
-          title="Replay"
+          <Trash2 className="h-4 w-4 shrink-0" />
+          <span>{isOverTrash ? 'Release to Delete' : 'Drag up here to delete'}</span>
+        </div>
+      ) : (
+        <div
+          className={`flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-full px-2 py-1 ${
+            isMobile ? 'mb-2' : 'mb-3'
+          }`}
+          style={{
+            backgroundColor: 'var(--bg-panel)',
+            border: '1px solid var(--border-subtle)',
+          }}
         >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </button>
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition active:scale-95"
+            style={{
+              backgroundColor: isPlaying ? 'var(--accent)' : 'var(--bg-surface)',
+              color: isPlaying ? 'var(--accent-ink)' : 'var(--text-primary)',
+            }}
+          >
+            {isPlaying ? <Pause className="h-3 w-3 shrink-0" /> : <Play className="h-3 w-3 shrink-0" />}
+            <span>{isPlaying ? 'Pause' : mode === 'video' ? 'Play' : 'Animate'}</span>
+          </button>
 
-        <span
-          className="mx-0.5 shrink-0 px-1.5 text-[11px] font-medium tabular-nums"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {aspect}
-        </span>
+          <button
+            type="button"
+            onClick={onReplayAnim}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 hover:opacity-80"
+            style={{ color: 'var(--text-secondary)' }}
+            title="Replay"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
 
-        {selectedLayer && (
-          <>
-            <div className="h-3.5 w-px shrink-0" style={{ backgroundColor: 'var(--border-strong)' }} />
-            <button
-              type="button"
-              onClick={() => onUpdateLayer(selectedLayer.id, { x: 0.5 }, true)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
-              style={{ color: 'var(--text-secondary)' }}
-              title="Center Horizontally"
-            >
-              <AlignCenterHorizontal className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onUpdateLayer(selectedLayer.id, { y: 0.5 }, true)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
-              style={{ color: 'var(--text-secondary)' }}
-              title="Center Vertically"
-            >
-              <AlignCenterVertical className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDuplicateLayer(selectedLayer.id)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
-              style={{ color: 'var(--text-secondary)' }}
-              title="Duplicate"
-            >
-              <Copy className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDeleteLayer(selectedLayer.id)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-rose-400 transition active:scale-95"
-              title="Delete"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </>
-        )}
-      </div>
+          <span
+            className="mx-0.5 shrink-0 px-1.5 text-[11px] font-medium tabular-nums"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {aspect}
+          </span>
+
+          {selectedLayer && (
+            <>
+              <div className="h-3.5 w-px shrink-0" style={{ backgroundColor: 'var(--border-strong)' }} />
+              <button
+                type="button"
+                onClick={() => onUpdateLayer(selectedLayer.id, { x: 0.5 }, true)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
+                style={{ color: 'var(--text-secondary)' }}
+                title="Center Horizontally"
+              >
+                <AlignCenterHorizontal className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateLayer(selectedLayer.id, { y: 0.5 }, true)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
+                style={{ color: 'var(--text-secondary)' }}
+                title="Center Vertically"
+              >
+                <AlignCenterVertical className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDuplicateLayer(selectedLayer.id)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
+                style={{ color: 'var(--text-secondary)' }}
+                title="Duplicate"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDeleteLayer(selectedLayer.id)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-rose-400 transition active:scale-95"
+                title="Delete"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Responsive Artwork Canvas */}
       <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
@@ -693,39 +716,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </div>
         )}
       </div>
-
-      {/* ================= DRAG-TO-DELETE TRASH DROP ZONE (Instagram / CapCut Style) ================= */}
-      {isDraggingMove && (
-        <div
-          ref={trashZoneRef}
-          className="pointer-events-none absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-1.5 transition-all duration-150"
-        >
-          <div
-            className="flex items-center justify-center rounded-full shadow-2xl backdrop-blur-md transition-all duration-150"
-            style={{
-              width: isOverTrash ? 64 : 52,
-              height: isOverTrash ? 64 : 52,
-              backgroundColor: isOverTrash ? '#ef4444' : 'rgba(20, 20, 24, 0.88)',
-              border: isOverTrash ? '2px solid #fca5a5' : '1.5px solid rgba(255,255,255,0.22)',
-              color: isOverTrash ? '#ffffff' : '#f87171',
-              boxShadow: isOverTrash
-                ? '0 0 0 10px rgba(239, 68, 68, 0.24), 0 12px 32px rgba(239,68,68,0.5)'
-                : '0 8px 24px rgba(0,0,0,0.45)',
-            }}
-          >
-            <Trash2 className={isOverTrash ? 'h-7 w-7' : 'h-5.5 w-5.5'} />
-          </div>
-          <span
-            className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-md backdrop-blur-md"
-            style={{
-              backgroundColor: isOverTrash ? '#ef4444' : 'rgba(17, 17, 20, 0.85)',
-              color: '#ffffff',
-            }}
-          >
-            {isOverTrash ? 'Release to Delete' : 'Drag here to delete'}
-          </span>
-        </div>
-      )}
 
       {/* ================= LONG-PRESS / RIGHT-CLICK FLOATING OPTIONS MENU ================= */}
       {contextMenu && menuLayer && (
