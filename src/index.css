@@ -1,0 +1,440 @@
+@import "tailwindcss";
+
+/* ============== LOCAL AUTHENTIC URDU FONTS (36 files / 30 families) ============== */
+@font-face {
+  font-family: 'Jameel Noori Nastaleeq';
+  src: url('/fonts/JameelNooriNastaleeq.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Jameel Noori Kasheeda';
+  src: url('/fonts/JameelNooriNastaleeqKasheeda.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Alvi Lahori Nastaleeq';
+  src: url('/fonts/AlviLahoriNastaleeq.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'AlQalam Taj Nastaliq';
+  src: url('/fonts/AlQalamTajNastaliq.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mehr Nastaliq Web';
+  src: url('/fonts/MehrNastaliqWeb.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Fajer Noori Nastaleeq';
+  src: url('/fonts/FajerNooriNastaleeq.woff') format('woff');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Emad Nastaleeq';
+  src: url('/fonts/EmadNastaleeq.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nafees Nastaleeq';
+  src: url('/fonts/NafeesNastaleeq.woff') format('woff');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Pak Nastaleeq';
+  src: url('/fonts/PakNastaleeq.woff') format('woff');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Beaconhouse Nastaliq';
+  src: url('/fonts/BeaconhouseNastaliq.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Gulzar';
+  src: url('/fonts/Gulzar.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Nastaliq Urdu';
+  src: url('/fonts/NotoNastaliqUrdu-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Nastaliq Urdu';
+  src: url('/fonts/NotoNastaliqUrdu-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PDMS Nastaliq Nafees';
+  src: url('/fonts/PDMSNastaliqNafees.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Dehalvi KhushKhat';
+  src: url('/fonts/DehalviKhushKhat.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Jameel Khushkhati';
+  src: url('/fonts/JameelKhushkhati.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Sameer Khashab Bold';
+  src: url('/fonts/SameerKhashabBold.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'PDMS Jauhar';
+  src: url('/fonts/PDMSJauhar.woff') format('woff');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Akbar';
+  src: url('/fonts/Akbar.woff') format('woff');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nafees Web Naskh';
+  src: url('/fonts/NafeesWebNaskh.woff') format('woff');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Adobe Arabic';
+  src: url('/fonts/AdobeArabic.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Dubai';
+  src: url('/fonts/Dubai.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Estedad';
+  src: url('/fonts/Estedad.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Amiri';
+  src: url('/fonts/Amiri-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Amiri';
+  src: url('/fonts/Amiri-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Aref Ruqaa';
+  src: url('/fonts/ArefRuqaa-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Aref Ruqaa';
+  src: url('/fonts/ArefRuqaa-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lalezar';
+  src: url('/fonts/Lalezar.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Reem Kufi';
+  src: url('/fonts/ReemKufi-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Reem Kufi';
+  src: url('/fonts/ReemKufi-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Qahiri';
+  src: url('/fonts/Qahiri.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Scheherazade New';
+  src: url('/fonts/ScheherazadeNew-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Scheherazade New';
+  src: url('/fonts/ScheherazadeNew-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lateef';
+  src: url('/fonts/Lateef-Bold.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mada';
+  src: url('/fonts/Mada-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mada';
+  src: url('/fonts/Mada-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ============== HANDCRAFTED PRO CREATIVE STUDIO TOKENS ==============
+   Inspired by tactile OLED mobile editors (Lightroom / Procreate / CapCut):
+   neutral matte surfaces, zero generic neon bloat, restrained warm-gold accent.
+*/
+:root,
+[data-theme='studio-dark'] {
+  --bg-app: #09090b;
+  --bg-stage: #050506;
+  --bg-panel: #111114;
+  --bg-panel-elevated: #18181c;
+  --bg-surface: #18181c;
+  --bg-surface-hover: #212127;
+  --bg-input: #141418;
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --text-primary: #f4f4f6;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent: #e5b85c;
+  --accent-soft: rgba(229, 184, 92, 0.14);
+  --accent-strong: #f3cf7a;
+  --accent-ink: #110e07;
+  --success: #22c55e;
+  --danger: #ef4444;
+}
+
+[data-theme='midnight-gold'] {
+  --bg-app: #0c0b09;
+  --bg-stage: #060605;
+  --bg-panel: #141210;
+  --bg-panel-elevated: #1d1a16;
+  --bg-surface: #1d1a16;
+  --bg-surface-hover: #26221d;
+  --bg-input: #171512;
+  --border-subtle: rgba(226, 194, 128, 0.09);
+  --border-strong: rgba(226, 194, 128, 0.19);
+  --text-primary: #faf6ee;
+  --text-secondary: #b7ad9b;
+  --text-muted: #7f7667;
+  --accent: #deb154;
+  --accent-soft: rgba(222, 177, 84, 0.16);
+  --accent-strong: #f0cb7a;
+  --accent-ink: #120e06;
+  --success: #22c55e;
+  --danger: #f43f5e;
+}
+
+[data-theme='clean-light'] {
+  --bg-app: #f3f3f5;
+  --bg-stage: #e8e8ec;
+  --bg-panel: #ffffff;
+  --bg-panel-elevated: #f4f4f7;
+  --bg-surface: #f4f4f7;
+  --bg-surface-hover: #eaeaf0;
+  --bg-input: #f2f2f6;
+  --border-subtle: rgba(17, 17, 20, 0.08);
+  --border-strong: rgba(17, 17, 20, 0.15);
+  --text-primary: #111114;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent: #c58a1e;
+  --accent-soft: rgba(197, 138, 30, 0.13);
+  --accent-strong: #94630d;
+  --accent-ink: #ffffff;
+  --success: #16a34a;
+  --danger: #dc2626;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+  width: 100%;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: 'Inter', 'Readex Pro', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  touch-action: manipulation;
+}
+
+/* Safe-area utility for modern Android gesture bar */
+.pb-safe {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+/* Hide scrollbars cleanly for swipeable Android chip rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Minimal studio scrollbars on desktop */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+/* Tactile Mobile-Friendly Range Slider (filled progress feel via CSS) */
+input[type='range'].studio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--border-strong);
+  outline: none;
+  cursor: pointer;
+}
+input[type='range'].studio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  border: 3px solid var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+input[type='range'].studio-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+/* Subtle studio stage grid dots */
+.stage-backdrop {
+  background-image: radial-gradient(circle at 1px 1px, rgba(161, 161, 170, 0.11) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+/* ============== CUSTOM RENDER & LOADING ANIMATIONS ============== */
+@keyframes qalamWave {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.45; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+@keyframes qalamPulseRing {
+  0% { transform: scale(0.92); opacity: 0.55; }
+  70% { transform: scale(1.18); opacity: 0; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+@keyframes qalamShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+@keyframes qalamCheckPop {
+  0% { transform: scale(0.45); opacity: 0; }
+  65% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes qalamIndeterminate {
+  0% { transform: translateX(-100%); width: 40%; }
+  50% { transform: translateX(65%); width: 55%; }
+  100% { transform: translateX(250%); width: 35%; }
+}
+
+.animate-qalam-wave {
+  animation: qalamWave 1.1s ease-in-out infinite;
+}
+.animate-qalam-pulse-ring {
+  animation: qalamPulseRing 1.9s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+.animate-qalam-shimmer {
+  animation: qalamShimmer 1.6s linear infinite;
+}
+.animate-qalam-check {
+  animation: qalamCheckPop 0.42s cubic-bezier(0.2, 1.2, 0.4, 1) forwards;
+}
+.animate-qalam-indeterminate {
+  animation: qalamIndeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
