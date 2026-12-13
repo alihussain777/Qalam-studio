@@ -302,13 +302,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       onResetResult();
                       onClose();
                     }}
-                    className="flex h-11 items-center justify-center rounded-2xl text-xs font-semibold transition active:scale-[0.98]"
+                    className="flex h-11 items-center justify-center gap-1.5 rounded-2xl text-xs font-bold transition active:scale-[0.98]"
                     style={{
                       backgroundColor: shareSupported ? 'var(--bg-surface)' : 'var(--accent)',
                       color: shareSupported ? 'var(--text-primary)' : 'var(--accent-ink)',
                     }}
                   >
-                    Done
+                    <Check className="h-4 w-4 stroke-[2.5]" />
+                    <span>Done</span>
                   </button>
                 </div>
               </div>

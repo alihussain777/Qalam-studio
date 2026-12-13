@@ -7,7 +7,6 @@ import {
   ArrowUp,
   BookOpen,
   Check,
-  ChevronDown,
   Copy,
   Download,
   Eye,
@@ -432,28 +431,41 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
           className="flex max-h-[44dvh] flex-col overflow-hidden"
           style={{ borderBottom: '1px solid var(--border-subtle)' }}
         >
-          {/* Sheet Header Handle */}
-          <div className="flex items-center justify-between px-4 pt-2 pb-1.5">
-            <span className="text-xs font-semibold capitalize" style={{ color: 'var(--text-secondary)' }}>
-              {activeTab === 'fonts'
-                ? `Urdu Fonts (${fonts.length})`
-                : activeTab === 'captions'
-                ? `Video Captions (${captionLayers.length})`
-                : activeTab === 'canvas'
-                ? 'Media, Canvas & Layers'
-                : activeTab === 'animate'
-                ? 'Animations'
-                : activeTab === 'style'
-                ? 'Style & Effects'
-                : 'Edit Urdu Text'}
-            </span>
+          {/* Sheet Header Handle + Clear Gold Checkmark Done Button */}
+          <div
+            className="flex items-center justify-between px-4 py-2"
+            style={{ borderBottom: '1px solid var(--border-subtle)' }}
+          >
+            <div className="flex items-center gap-2">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: 'var(--accent)' }}
+              />
+              <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {activeTab === 'fonts'
+                  ? `Urdu Fonts (${fonts.length})`
+                  : activeTab === 'captions'
+                  ? `Video Captions (${captionLayers.length})`
+                  : activeTab === 'canvas'
+                  ? 'Media, Canvas & Layers'
+                  : activeTab === 'animate'
+                  ? 'Animations'
+                  : activeTab === 'style'
+                  ? 'Style & Effects'
+                  : 'Edit Urdu Text'}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => onChangeTab(null)}
-              className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition active:scale-95"
-              style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
+              className="flex h-8.5 items-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-sm transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--accent-ink)',
+                boxShadow: '0 2px 10px rgba(229, 184, 92, 0.28)',
+              }}
             >
-              <ChevronDown className="h-3.5 w-3.5" />
+              <Check className="h-3.5 w-3.5 stroke-[2.8]" />
               <span>Done</span>
             </button>
           </div>
