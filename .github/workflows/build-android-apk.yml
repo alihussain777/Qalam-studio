@@ -29,6 +29,29 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Restore or create persistent Android signing keystore
+        uses: actions/cache@v4
+        id: keystore-cache
+        with:
+          path: ~/.qalam-keystore
+          key: qalam-studio-android-keystore-v1
+
+      - name: Ensure signing keystore exists
+        run: |
+          mkdir -p ~/.qalam-keystore
+          if [ ! -f ~/.qalam-keystore/qalam-release.jks ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.qalam-keystore/qalam-release.jks \
+              -storetype PKCS12 \
+              -alias qalamkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass qalamstudio2026 \
+              -keypass qalamstudio2026 \
+              -dname "CN=Qalam Studio, OU=Mobile, O=Qalam Studio, L=Lahore, S=Punjab, C=PK"
+          fi
+
       - name: Accept Android SDK Licenses
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -48,19 +71,24 @@ jobs:
       - name: Sync web assets and Android plugins
         run: npx cap sync android
 
-      - name: Generate Qalam Studio Android icons & permissions
+      - name: Patch icons, permissions, version & release signing
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          KEYSTORE_PATH: /home/runner/.qalam-keystore/qalam-release.jks
+          KEYSTORE_PASS: qalamstudio2026
+          KEY_ALIAS: qalamkey
         run: node scripts/patch-android.mjs
 
-      - name: Compile Android APK (Gradle)
+      - name: Compile Signed Release Android APK (Gradle)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
       - name: Prepare APK artifact
         run: |
           mkdir -p release-output
-          cp android/app/build/outputs/apk/debug/app-debug.apk release-output/Qalam-Studio-Android.apk
+          cp android/app/build/outputs/apk/release/app-release.apk release-output/Qalam-Studio-Android.apk
           ls -lh release-output/Qalam-Studio-Android.apk
 
       - name: Upload Android APK Artifact (Download from Actions)
@@ -75,15 +103,16 @@ jobs:
         continue-on-error: true
         with:
           tag_name: latest-apk
-          name: Qalam Studio — Latest Android APK
+          name: Qalam Studio — Latest Android APK (v1.0.${{ github.run_number }})
           body: |
-            ## Qalam Studio (قلم اسٹوڈیو) — Android App
+            ## Qalam Studio (قلم اسٹوڈیو) — Android App v1.0.${{ github.run_number }}
             Download **`Qalam-Studio-Android.apk`** below on your Android phone and tap it to install directly.
 
+            > **Note (First Upgrade Only):** If you previously installed an older debug test APK, uninstall the old Qalam Studio app once before installing this signed Release APK. All future updates will install directly over this version!
+
+            - Properly signed & zipaligned Release APK (fast install, Android 7–15+)
             - 50+ Authentic Urdu Fonts (bundled offline inside the APK)
-            - Image & Video Urdu Typography, Real Animations & Captions
-            - Native Android Save (`Documents/QalamStudio`) & Share Sheet
-            - Multi-touch Pinch/Rotate, Drag-to-Delete & Long-Press Options
+            - HiDPI crisp Urdu rendering, fixed status bar safe area, top drag-to-delete & gold Done pill
           files: release-output/Qalam-Studio-Android.apk
           make_latest: true
         env:
