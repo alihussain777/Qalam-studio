@@ -857,23 +857,57 @@ export function renderStudioFrame(opts: RenderFrameOptions): RenderFrameResult {
             const wordRightX = lineRight - prefixW;
 
             ctx.save();
-            // Subtle accent pill behind highlighted word
-            drawRoundedRect(
-              ctx,
-              wordRightX - wordW - 8 * scaleUnit,
-              ly - fontPx * 0.55,
-              wordW + 16 * scaleUnit,
-              fontPx * 1.12,
-              10 * scaleUnit
-            );
-            ctx.fillStyle = hexToRgba(layer.karaokeActiveColor, 0.22);
-            ctx.fill();
+            const kStyle = layer.karaokeStyle || 'glow';
+            const padW = 10 * scaleUnit;
+            const rectX = wordRightX - wordW - padW;
+            const rectY = ly - fontPx * 0.54;
+            const rectW = wordW + padW * 2;
+            const rectH = fontPx * 1.12;
 
-            ctx.textAlign = 'right';
-            ctx.shadowColor = layer.karaokeActiveColor;
-            ctx.shadowBlur = 14 * scaleUnit;
-            ctx.fillStyle = layer.karaokeActiveColor;
-            ctx.fillText(word, wordRightX, ly);
+            if (kStyle === 'box') {
+              // Viral CapCut/Reels solid accent badge behind active Urdu word
+              drawRoundedRect(ctx, rectX, rectY, rectW, rectH, 12 * scaleUnit);
+              ctx.fillStyle = layer.karaokeActiveColor;
+              ctx.shadowColor = hexToRgba(layer.karaokeActiveColor, 0.45);
+              ctx.shadowBlur = 12 * scaleUnit;
+              ctx.fill();
+
+              ctx.shadowBlur = 0;
+              ctx.textAlign = 'right';
+              ctx.fillStyle = layer.karaokeTextColor || '#09090b';
+              ctx.fillText(word, wordRightX, ly);
+            } else if (kStyle === 'underline') {
+              // Sleek glowing accent underline beneath active spoken Urdu word
+              const barH = Math.max(4, 5.5 * scaleUnit);
+              drawRoundedRect(
+                ctx,
+                wordRightX - wordW - 4 * scaleUnit,
+                ly + fontPx * 0.44,
+                wordW + 8 * scaleUnit,
+                barH,
+                barH / 2
+              );
+              ctx.fillStyle = layer.karaokeActiveColor;
+              ctx.shadowColor = layer.karaokeActiveColor;
+              ctx.shadowBlur = 10 * scaleUnit;
+              ctx.fill();
+
+              ctx.textAlign = 'right';
+              ctx.shadowBlur = 8 * scaleUnit;
+              ctx.fillStyle = layer.karaokeActiveColor;
+              ctx.fillText(word, wordRightX, ly);
+            } else {
+              // Classic soft tint pill + glowing Urdu word highlight
+              drawRoundedRect(ctx, rectX, rectY, rectW, rectH, 10 * scaleUnit);
+              ctx.fillStyle = hexToRgba(layer.karaokeActiveColor, 0.22);
+              ctx.fill();
+
+              ctx.textAlign = 'right';
+              ctx.shadowColor = layer.karaokeActiveColor;
+              ctx.shadowBlur = 14 * scaleUnit;
+              ctx.fillStyle = layer.karaokeActiveColor;
+              ctx.fillText(word, wordRightX, ly);
+            }
             ctx.restore();
           }
           runningWord++;

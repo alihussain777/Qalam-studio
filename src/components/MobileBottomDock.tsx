@@ -8,7 +8,6 @@ import {
   BookOpen,
   Check,
   Copy,
-  Download,
   Eye,
   EyeOff,
   Film,
@@ -45,6 +44,7 @@ import type {
   AppSettings,
   BackgroundConfig,
   CanvasAspect,
+  CaptionStylePreset,
   EntranceAnimation,
   ExitAnimation,
   FontCategory,
@@ -58,7 +58,9 @@ import {
   PHONETIC_KEY_MAP,
   convertRomanToUrdu,
   formatClock,
+  type ParsedSrtCue,
 } from '../utils/urduTools';
+import { AutoCaptionsStudio } from './AutoCaptionsStudio';
 import { UrduKeyboard } from './UrduKeyboard';
 
 export type MobileTab = 'text' | 'fonts' | 'style' | 'animate' | 'captions' | 'canvas';
@@ -78,7 +80,9 @@ interface MobileBottomDockProps {
   favoriteFonts: string[];
   loadingFontId: string | null;
   settings: AppSettings;
+  activeCaptionStyleId: string;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onSelectFont: (font: UrduFont) => void;
   onToggleFavoriteFont: (fontId: string) => void;
   onUploadCustomFont: (file: File) => void;
@@ -89,19 +93,23 @@ interface MobileBottomDockProps {
   onUploadVideo: (file: File) => void;
   onAddTextLayer: (text?: string) => void;
   onAddCaptionAtPlayhead: () => void;
+  onAddGeneratedCues: (cues: ParsedSrtCue[], replaceExisting: boolean) => void;
+  onApplyCaptionStylePreset: (preset: CaptionStylePreset) => void;
+  onUpdateAllCaptions: (patch: Partial<TextLayer>) => void;
+  onClearAllCaptions: () => void;
   onSelectLayer: (id: string) => void;
   onSeek: (time: number) => void;
+  onSetPlaying: (playing: boolean) => void;
   onTogglePlay: () => void;
   onReplayAnim: () => void;
   onUpdateLayer: (id: string, patch: Partial<TextLayer>, recordHistory?: boolean) => void;
   onDeleteLayer: (id: string) => void;
   onDuplicateLayer: (id: string) => void;
   onMoveLayerOrder: (id: string, dir: 'up' | 'down') => void;
-  onApplyStyleToAllCaptions: () => void;
-  onAutoSplitScript: (script: string) => void;
   onImportSrt: (file: File) => void;
   onExportSrt: () => void;
   onUpdateDuration: (sec: number) => void;
+  onNotify: (msg: string) => void;
 }
 
 const SWATCHES = [
@@ -177,7 +185,9 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   favoriteFonts,
   loadingFontId,
   settings,
+  activeCaptionStyleId,
   textareaRef,
+  onUpdateSettings,
   onSelectFont,
   onToggleFavoriteFont,
   onUploadCustomFont,
@@ -188,19 +198,23 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   onUploadVideo,
   onAddTextLayer,
   onAddCaptionAtPlayhead,
+  onAddGeneratedCues,
+  onApplyCaptionStylePreset,
+  onUpdateAllCaptions,
+  onClearAllCaptions,
   onSelectLayer,
   onSeek,
+  onSetPlaying,
   onTogglePlay,
   onReplayAnim,
   onUpdateLayer,
   onDeleteLayer,
   onDuplicateLayer,
   onMoveLayerOrder,
-  onApplyStyleToAllCaptions,
-  onAutoSplitScript,
   onImportSrt,
   onExportSrt,
   onUpdateDuration,
+  onNotify,
 }) => {
   const [fontSearch, setFontSearch] = useState('');
   const [fontCat, setFontCat] = useState<FontCategory | 'favorites'>('all');
@@ -211,15 +225,10 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   const [showQuotes, setShowQuotes] = useState(false);
   const [phoneticMode, setPhoneticMode] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [showAutoScript, setShowAutoScript] = useState(false);
-  const [scriptText, setScriptText] = useState(
-    'السلام علیکم! قلم اسٹوڈیو میں خوش آمدید\nاب ہر اردو فونٹ میں شاندار ویڈیوز بنائیں\nکیپشنز اور اینیمیشنز صرف ایک ٹیپ میں!'
-  );
 
   const fontFileRef = useRef<HTMLInputElement>(null);
   const imgFileRef = useRef<HTMLInputElement>(null);
   const vidFileRef = useRef<HTMLInputElement>(null);
-  const srtFileRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<{ stop: () => void } | null>(null);
 
   const filteredFonts = useMemo(() => {
@@ -360,17 +369,6 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onUploadVideo(f);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={srtFileRef}
-        type="file"
-        accept=".srt,.txt"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onImportSrt(f);
           e.target.value = '';
         }}
       />
@@ -1334,162 +1332,32 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
               </div>
             )}
 
-            {/* ================ TAB 5: VIDEO URDU CAPTIONS ================ */}
+            {/* ================ TAB 5: AUTO URDU CAPTIONS & 12 STYLES STUDIO ================ */}
             {activeTab === 'captions' && (
-              <div className="space-y-2.5">
-                <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-                  <button
-                    type="button"
-                    onClick={onAddCaptionAtPlayhead}
-                    className="flex h-9 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-semibold"
-                    style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Add at {formatClock(currentTime)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAutoScript((s) => !s)}
-                    className="flex h-9 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-medium"
-                    style={{ backgroundColor: 'var(--bg-surface)' }}
-                  >
-                    <Wand2 className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                    <span>Auto-Script</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onApplyStyleToAllCaptions}
-                    className="flex h-9 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-medium"
-                    style={{ backgroundColor: 'var(--bg-surface)' }}
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Style All</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => srtFileRef.current?.click()}
-                    className="flex h-9 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-medium"
-                    style={{ backgroundColor: 'var(--bg-surface)' }}
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>SRT</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onExportSrt}
-                    className="flex h-9 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-medium"
-                    style={{ backgroundColor: 'var(--bg-surface)' }}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>SRT</span>
-                  </button>
-                </div>
-
-                {showAutoScript && (
-                  <div className="space-y-2 rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-surface)' }}>
-                    <textarea
-                      dir="rtl"
-                      rows={3}
-                      value={scriptText}
-                      onChange={(e) => setScriptText(e.target.value)}
-                      className="w-full rounded-xl p-2.5 text-right text-sm outline-none"
-                      style={{
-                        backgroundColor: 'var(--bg-panel)',
-                        fontFamily: '"Mehr Nastaliq Web", serif',
-                        lineHeight: 1.9,
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onAutoSplitScript(scriptText);
-                        setShowAutoScript(false);
-                      }}
-                      className="h-9 w-full rounded-xl text-xs font-semibold"
-                      style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-                    >
-                      Generate Synced Captions
-                    </button>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  {captionLayers.map((cap, idx) => {
-                    const active = selectedLayer?.id === cap.id;
-                    return (
-                      <div
-                        key={cap.id}
-                        onClick={() => {
-                          onSelectLayer(cap.id);
-                          onSeek(cap.startTime + 0.05);
-                        }}
-                        className="rounded-2xl p-2.5"
-                        style={{
-                          backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                          boxShadow: active ? 'inset 0 0 0 1.5px var(--accent)' : 'none',
-                        }}
-                      >
-                        <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                          <span className="font-semibold" style={{ color: 'var(--accent-strong)' }}>
-                            Cue {idx + 1}
-                          </span>
-                          <div className="flex items-center gap-1 font-mono">
-                            <input
-                              type="number"
-                              step={0.1}
-                              value={cap.startTime}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                onUpdateLayer(cap.id, { startTime: Math.max(0, Number(e.target.value)) }, true)
-                              }
-                              className="w-12 rounded-lg px-1 py-0.5 text-center text-[11px]"
-                              style={{ backgroundColor: 'var(--bg-panel)' }}
-                            />
-                            <span>–</span>
-                            <input
-                              type="number"
-                              step={0.1}
-                              value={cap.endTime}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                onUpdateLayer(
-                                  cap.id,
-                                  { endTime: Math.min(duration, Math.max(cap.startTime + 0.2, Number(e.target.value))) },
-                                  true
-                                )
-                              }
-                              className="w-12 rounded-lg px-1 py-0.5 text-center text-[11px]"
-                              style={{ backgroundColor: 'var(--bg-panel)' }}
-                            />
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onDeleteLayer(cap.id);
-                              }}
-                              className="ml-1 p-1 text-rose-400"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                        <input
-                          dir="rtl"
-                          type="text"
-                          value={cap.text}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => onUpdateLayer(cap.id, { text: e.target.value }, false)}
-                          className="w-full rounded-xl px-2.5 py-1.5 text-right text-sm outline-none"
-                          style={{
-                            backgroundColor: 'var(--bg-panel)',
-                            fontFamily: `"${cap.fontFamily}", "Mehr Nastaliq Web", serif`,
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <AutoCaptionsStudio
+                background={background}
+                duration={duration}
+                currentTime={currentTime}
+                captionLayers={captionLayers}
+                selectedLayerId={selectedLayer?.id ?? null}
+                settings={settings}
+                activeCaptionStyleId={activeCaptionStyleId}
+                onUpdateSettings={onUpdateSettings}
+                onSelectLayer={onSelectLayer}
+                onSeek={onSeek}
+                onSetPlaying={onSetPlaying}
+                onAddCaptionAtPlayhead={onAddCaptionAtPlayhead}
+                onAddGeneratedCues={onAddGeneratedCues}
+                onApplyCaptionStylePreset={onApplyCaptionStylePreset}
+                onUpdateAllCaptions={onUpdateAllCaptions}
+                onUpdateLayer={onUpdateLayer}
+                onDeleteLayer={onDeleteLayer}
+                onClearAllCaptions={onClearAllCaptions}
+                onImportSrt={onImportSrt}
+                onExportSrt={onExportSrt}
+                onUploadVideo={onUploadVideo}
+                onNotify={onNotify}
+              />
             )}
 
             {/* ================ TAB 6: MEDIA, CANVAS, FILTERS & LAYERS ================ */}

@@ -5,7 +5,6 @@ import {
   BookOpen,
   Check,
   Copy,
-  Download,
   Eye,
   EyeOff,
   Film,
@@ -13,7 +12,6 @@ import {
   Layers,
   Lock,
   Palette,
-  Plus,
   Search,
   Sparkles,
   Star,
@@ -22,7 +20,6 @@ import {
   Type,
   Unlock,
   Upload,
-  Wand2,
 } from 'lucide-react';
 import {
   ASPECT_DIMENSIONS,
@@ -34,6 +31,7 @@ import type {
   AppSettings,
   BackgroundConfig,
   CanvasAspect,
+  CaptionStylePreset,
   FontCategory,
   StudioMode,
   StylePreset,
@@ -41,7 +39,8 @@ import type {
   UrduFont,
 } from '../types/studio';
 import { t } from '../utils/i18n';
-import { formatClock } from '../utils/urduTools';
+import type { ParsedSrtCue } from '../utils/urduTools';
+import { AutoCaptionsStudio } from './AutoCaptionsStudio';
 
 export type LeftTab = 'fonts' | 'styles' | 'media' | 'captions' | 'poetry' | 'layers';
 
@@ -59,6 +58,8 @@ interface LeftSidebarProps {
   favoriteFonts: string[];
   loadingFontId: string | null;
   settings: AppSettings;
+  activeCaptionStyleId: string;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onSelectFont: (font: UrduFont) => void;
   onToggleFavoriteFont: (fontId: string) => void;
   onUploadCustomFont: (file: File) => void;
@@ -70,17 +71,21 @@ interface LeftSidebarProps {
   onAddTextLayer: (text?: string) => void;
   onReplaceSelectedText: (text: string) => void;
   onAddCaptionAtPlayhead: () => void;
+  onAddGeneratedCues: (cues: ParsedSrtCue[], replaceExisting: boolean) => void;
+  onApplyCaptionStylePreset: (preset: CaptionStylePreset) => void;
+  onUpdateAllCaptions: (patch: Partial<TextLayer>) => void;
+  onClearAllCaptions: () => void;
   onSelectLayer: (id: string) => void;
   onSeek: (time: number) => void;
+  onSetPlaying: (playing: boolean) => void;
   onUpdateLayer: (id: string, patch: Partial<TextLayer>, recordHistory?: boolean) => void;
   onDeleteLayer: (id: string) => void;
   onDuplicateLayer: (id: string) => void;
   onMoveLayerOrder: (id: string, dir: 'up' | 'down') => void;
-  onApplyStyleToAllCaptions: () => void;
-  onAutoSplitScript: (script: string) => void;
   onImportSrt: (file: File) => void;
   onExportSrt: () => void;
   onUpdateDuration: (sec: number) => void;
+  onNotify: (msg: string) => void;
 }
 
 const FONT_CATEGORIES: { id: FontCategory | 'favorites'; label: string; urdu: string }[] = [
@@ -107,6 +112,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   favoriteFonts,
   loadingFontId,
   settings,
+  activeCaptionStyleId,
+  onUpdateSettings,
   onSelectFont,
   onToggleFavoriteFont,
   onUploadCustomFont,
@@ -118,30 +125,29 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onAddTextLayer,
   onReplaceSelectedText,
   onAddCaptionAtPlayhead,
+  onAddGeneratedCues,
+  onApplyCaptionStylePreset,
+  onUpdateAllCaptions,
+  onClearAllCaptions,
   onSelectLayer,
   onSeek,
+  onSetPlaying,
   onUpdateLayer,
   onDeleteLayer,
   onDuplicateLayer,
   onMoveLayerOrder,
-  onApplyStyleToAllCaptions,
-  onAutoSplitScript,
   onImportSrt,
   onExportSrt,
   onUpdateDuration,
+  onNotify,
 }) => {
   const [fontSearch, setFontSearch] = useState('');
   const [fontCat, setFontCat] = useState<FontCategory | 'favorites'>('all');
-  const [showAutoScript, setShowAutoScript] = useState(false);
-  const [scriptText, setScriptText] = useState(
-    'السلام علیکم! قلم اسٹوڈیو میں خوش آمدید\nاب ہر اردو فونٹ میں شاندار ویڈیوز بنائیں\nکیپشنز اور اینیمیشنز صرف ایک کلک میں!'
-  );
   const [quoteFilter, setQuoteFilter] = useState('All');
 
   const fontFileRef = useRef<HTMLInputElement>(null);
   const imageFileRef = useRef<HTMLInputElement>(null);
   const videoFileRef = useRef<HTMLInputElement>(null);
-  const srtFileRef = useRef<HTMLInputElement>(null);
 
   const filteredFonts = useMemo(() => {
     const q = fontSearch.trim().toLowerCase();
@@ -213,17 +219,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onUploadVideo(f);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={srtFileRef}
-        type="file"
-        accept=".srt,.txt"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onImportSrt(f);
           e.target.value = '';
         }}
       />
@@ -755,207 +750,33 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
         )}
 
-        {/* ======================== VIDEO CAPTIONS STUDIO TAB ======================== */}
+        {/* ======================== AUTO URDU CAPTIONS & 12 STYLES TAB ======================== */}
         {activeTab === 'captions' && (
-          <div className="flex h-full flex-col">
-            <div className="space-y-2 border-b p-3" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-bold">Urdu Video Captions</h2>
-                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    Timed subtitles, karaoke & SRT tools
-                  </p>
-                </div>
-                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                  {captionLayers.length} cues
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={onAddCaptionAtPlayhead}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition hover:brightness-110"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Urdu Caption at {formatClock(currentTime)}</span>
-              </button>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowAutoScript((s) => !s)}
-                  className="flex items-center justify-center gap-1 rounded-lg border py-1.5 text-[11px] font-semibold transition hover:bg-white/5"
-                  style={{ borderColor: 'var(--border-strong)' }}
-                >
-                  <Wand2 className="h-3.5 w-3.5 text-amber-400" />
-                  <span>Auto-Script</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onApplyStyleToAllCaptions}
-                  className="flex items-center justify-center gap-1 rounded-lg border py-1.5 text-[11px] font-semibold transition hover:bg-white/5"
-                  style={{ borderColor: 'var(--border-strong)' }}
-                  title="Copy selected caption's font, color & animation to ALL captions"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Style All</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => srtFileRef.current?.click()}
-                  className="flex items-center justify-center gap-1 rounded-lg border py-1 text-[11px] transition hover:bg-white/5"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                >
-                  <Upload className="h-3 w-3" />
-                  <span>{t(settings.language, 'importSrt')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onExportSrt}
-                  className="flex items-center justify-center gap-1 rounded-lg border py-1 text-[11px] transition hover:bg-white/5"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                >
-                  <Download className="h-3 w-3" />
-                  <span>{t(settings.language, 'exportSrt')}</span>
-                </button>
-              </div>
-
-              {/* Auto-Split Urdu Script Box */}
-              {showAutoScript && (
-                <div
-                  className="space-y-2 rounded-xl border p-2.5"
-                  style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--accent)' }}
-                >
-                  <p className="text-[11px] font-semibold text-amber-300">
-                    Paste Urdu lines (1 line = 1 synced caption):
-                  </p>
-                  <textarea
-                    dir="rtl"
-                    rows={4}
-                    value={scriptText}
-                    onChange={(e) => setScriptText(e.target.value)}
-                    className="w-full rounded-lg border p-2 text-right text-sm outline-none focus:border-amber-400"
-                    style={{
-                      backgroundColor: 'var(--bg-panel)',
-                      borderColor: 'var(--border-subtle)',
-                      fontFamily: '"Mehr Nastaliq Web", serif',
-                      lineHeight: 1.9,
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onAutoSplitScript(scriptText);
-                      setShowAutoScript(false);
-                    }}
-                    className="w-full rounded-xl py-2 text-xs font-semibold"
-                    style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-                  >
-                    Generate Timed Captions
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Caption Cue List */}
-            <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
-              {captionLayers.length === 0 && (
-                <div className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No captions yet. Click <b>Add Urdu Caption</b> or use <b>Auto-Script</b> to turn any Urdu speech/poetry into timed video captions!
-                </div>
-              )}
-
-              {captionLayers.map((cap, idx) => {
-                const isSelected = selectedLayer?.id === cap.id;
-                const isLiveNow = currentTime >= cap.startTime && currentTime <= cap.endTime;
-                return (
-                  <div
-                    key={cap.id}
-                    onClick={() => {
-                      onSelectLayer(cap.id);
-                      onSeek(cap.startTime + 0.05);
-                    }}
-                    className="cursor-pointer rounded-xl border p-2.5 transition"
-                    style={{
-                      backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-input)',
-                      borderColor: isSelected
-                        ? 'var(--accent)'
-                        : isLiveNow
-                        ? 'rgba(16, 185, 129, 0.5)'
-                        : 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="mb-1.5 flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                        #{idx + 1} {isLiveNow ? '• LIVE' : ''}
-                      </span>
-                      <div className="flex items-center gap-1 text-[10px]">
-                        <input
-                          type="number"
-                          step="0.1"
-                          min={0}
-                          max={cap.endTime - 0.2}
-                          value={cap.startTime}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) =>
-                            onUpdateLayer(cap.id, { startTime: Math.max(0, Number(e.target.value)) }, true)
-                          }
-                          className="w-12 rounded border px-1 py-0.5 text-center font-mono"
-                          style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border-subtle)' }}
-                        />
-                        <span>→</span>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min={cap.startTime + 0.2}
-                          max={duration}
-                          value={cap.endTime}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) =>
-                            onUpdateLayer(
-                              cap.id,
-                              { endTime: Math.min(duration, Math.max(cap.startTime + 0.2, Number(e.target.value))) },
-                              true
-                            )
-                          }
-                          className="w-12 rounded border px-1 py-0.5 text-center font-mono"
-                          style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border-subtle)' }}
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteLayer(cap.id);
-                          }}
-                          className="ml-1 rounded p-1 text-rose-400 hover:bg-rose-500/15"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <textarea
-                      dir="rtl"
-                      rows={2}
-                      value={cap.text}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => onUpdateLayer(cap.id, { text: e.target.value }, false)}
-                      className="w-full resize-none rounded-lg border px-2 py-1 text-right text-sm outline-none focus:border-amber-400"
-                      style={{
-                        backgroundColor: 'var(--bg-panel)',
-                        borderColor: 'var(--border-subtle)',
-                        fontFamily: `"${cap.fontFamily}", "Mehr Nastaliq Web", serif`,
-                        lineHeight: 1.85,
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
+          <div className="flex h-full flex-col overflow-hidden p-3">
+            <AutoCaptionsStudio
+              background={background}
+              duration={duration}
+              currentTime={currentTime}
+              captionLayers={captionLayers}
+              selectedLayerId={selectedLayer?.id ?? null}
+              settings={settings}
+              activeCaptionStyleId={activeCaptionStyleId}
+              onUpdateSettings={onUpdateSettings}
+              onSelectLayer={onSelectLayer}
+              onSeek={onSeek}
+              onSetPlaying={onSetPlaying}
+              onAddCaptionAtPlayhead={onAddCaptionAtPlayhead}
+              onAddGeneratedCues={onAddGeneratedCues}
+              onApplyCaptionStylePreset={onApplyCaptionStylePreset}
+              onUpdateAllCaptions={onUpdateAllCaptions}
+              onUpdateLayer={onUpdateLayer}
+              onDeleteLayer={onDeleteLayer}
+              onClearAllCaptions={onClearAllCaptions}
+              onImportSrt={onImportSrt}
+              onExportSrt={onExportSrt}
+              onUploadVideo={onUploadVideo}
+              onNotify={onNotify}
+            />
           </div>
         )}
 

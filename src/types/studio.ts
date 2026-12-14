@@ -50,6 +50,8 @@ export type ExitAnimation =
   | 'zoom-out'
   | 'rtl-wipe';
 
+export type KaraokeStyle = 'glow' | 'box' | 'underline';
+
 export interface TextLayer {
   id: string;
   kind: 'text' | 'caption';
@@ -123,6 +125,8 @@ export interface TextLayer {
   exit: ExitAnimation;
   exitDuration: number;
   karaokeActiveColor: string;
+  karaokeStyle?: KaraokeStyle;
+  karaokeTextColor?: string;
 
   visible: boolean;
   locked: boolean;
@@ -173,6 +177,8 @@ export interface AppSettings {
   showWatermark: boolean;
   watermarkText: string;
   defaultFont: string;
+  groqApiKey?: string;
+  geminiApiKey?: string;
 }
 
 export interface LayerBounds {
@@ -203,6 +209,15 @@ export interface StylePreset {
   id: string;
   name: string;
   urduName: string;
+  previewBg: string;
+  patch: Partial<TextLayer>;
+}
+
+export interface CaptionStylePreset {
+  id: string;
+  name: string;
+  urduName: string;
+  tag: string;
   previewBg: string;
   patch: Partial<TextLayer>;
 }

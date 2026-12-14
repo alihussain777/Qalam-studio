@@ -19,6 +19,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { VideoTimeline } from './components/VideoTimeline';
 import { BUILTIN_URDU_FONTS, ensureFontLoaded } from './data/fonts';
 import {
+  CAPTION_STYLE_PRESETS,
   DEFAULT_BACKGROUND,
   DEFAULT_SETTINGS,
   INITIAL_IMAGE_LAYERS,
@@ -30,6 +31,7 @@ import type {
   AppSettings,
   BackgroundConfig,
   CanvasAspect,
+  CaptionStylePreset,
   StudioMode,
   StudioProject,
   StylePreset,
@@ -44,7 +46,7 @@ import {
   loadSavedCustomFonts,
   parseSRT,
   saveAndRegisterCustomFont,
-  splitScriptIntoCues,
+  type ParsedSrtCue,
 } from './utils/urduTools';
 
 const PROJECT_STORAGE_KEY = 'qalam_studio_project_v1';
@@ -120,6 +122,7 @@ export function App() {
   // UI Chrome State
   const [leftTab, setLeftTab] = useState<LeftTab>('fonts');
   const [mobileTab, setMobileTab] = useState<MobileTab | null>(null);
+  const [activeCaptionStyleId, setActiveCaptionStyleId] = useState<string>('royal-nastaliq-gold');
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -624,86 +627,108 @@ export function App() {
     [handleUploadVideo, handleUploadImage, handleUploadCustomFont, notify]
   );
 
-  // ---------------- Captions Studio Actions ----------------
-  const handleApplyStyleToAllCaptions = useCallback(() => {
-    const src =
-      (selectedLayer?.kind === 'caption' ? selectedLayer : null) ||
-      layers.find((l) => l.kind === 'caption');
-    if (!src) {
-      notify('Select a caption first');
-      return;
-    }
-    pushHistory();
-    setLayers((prev) =>
-      prev.map((l) =>
-        l.kind === 'caption'
-          ? {
-              ...l,
-              fontFamily: src.fontFamily,
-              fontSize: src.fontSize,
-              fontWeight: src.fontWeight,
-              lineHeight: src.lineHeight,
-              fillMode: src.fillMode,
-              color: src.color,
-              gradientStart: src.gradientStart,
-              gradientEnd: src.gradientEnd,
-              gradientAngle: src.gradientAngle,
-              opacity: src.opacity,
-              strokeEnabled: src.strokeEnabled,
-              strokeColor: src.strokeColor,
-              strokeWidth: src.strokeWidth,
-              shadowEnabled: src.shadowEnabled,
-              shadowColor: src.shadowColor,
-              shadowBlur: src.shadowBlur,
-              shadowOffsetX: src.shadowOffsetX,
-              shadowOffsetY: src.shadowOffsetY,
-              shadowOpacity: src.shadowOpacity,
-              glowEnabled: src.glowEnabled,
-              glowColor: src.glowColor,
-              glowBlur: src.glowBlur,
-              bgEnabled: src.bgEnabled,
-              bgColor: src.bgColor,
-              bgOpacity: src.bgOpacity,
-              bgPaddingX: src.bgPaddingX,
-              bgPaddingY: src.bgPaddingY,
-              bgRadius: src.bgRadius,
-              bgBorderColor: src.bgBorderColor,
-              bgBorderWidth: src.bgBorderWidth,
-              y: src.y,
-              x: src.x,
-              entrance: src.entrance,
-              entranceDuration: src.entranceDuration,
-              loop: src.loop,
-              exit: src.exit,
-              karaokeActiveColor: src.karaokeActiveColor,
-            }
-          : l
-      )
-    );
-    notify('Styled all video captions');
-  }, [selectedLayer, layers, pushHistory, notify]);
-
-  const handleAutoSplitScript = useCallback(
-    (script: string) => {
-      const cues = splitScriptIntoCues(script, duration);
-      if (cues.length === 0) return;
+  // ---------------- Auto-Captions & 12 Caption Styles Studio Actions ----------------
+  const handleApplyCaptionStylePreset = useCallback(
+    async (preset: CaptionStylePreset) => {
       pushHistory();
-      const nonCaps = layers.filter((l) => l.kind !== 'caption');
-      const created = cues.map((c, idx) =>
-        createCaptionLayer(c.text, c.startTime, c.endTime, { name: `Caption ${idx + 1}` })
-      );
-      setLayers([...nonCaps, ...created]);
-      setSelectedLayerId(created[0].id);
-      setCurrentTime(created[0].startTime + 0.05);
+      setActiveCaptionStyleId(preset.id);
+
+      const hasCaptions = layers.some((l) => l.kind === 'caption');
+      if (!hasCaptions) {
+        const seeded = SAMPLE_VIDEO_CAPTIONS.map((c) => ({ ...c, ...preset.patch }));
+        setLayers((prev) => [...prev, ...seeded]);
+        setSelectedLayerId(seeded[0].id);
+        setCurrentTime(seeded[0].startTime + 0.15);
+      } else {
+        setLayers((prev) =>
+          prev.map((l) => (l.kind === 'caption' ? { ...l, ...preset.patch } : l))
+        );
+      }
+
       if (mode !== 'video') {
         setMode('video');
         if (background.type === 'gradient' || background.type === 'solid') {
           setBackground((b) => ({ ...b, type: 'demo-video' }));
         }
       }
-      notify(`Created ${created.length} synced captions`);
+
+      if (preset.patch.fontFamily) {
+        setLoadingStatusText(`Applying ${preset.name}...`);
+        await ensureFontLoaded(preset.patch.fontFamily, preset.patch.fontWeight || 400);
+        setFontVersion((v) => v + 1);
+        setLoadingStatusText(null);
+      }
+      notify(`Applied "${preset.name}" to all captions`);
     },
-    [duration, pushHistory, layers, mode, background.type, notify]
+    [pushHistory, layers, mode, background.type, notify]
+  );
+
+  const handleUpdateAllCaptions = useCallback(
+    (patch: Partial<TextLayer>) => {
+      setLayers((prev) =>
+        prev.map((l) => (l.kind === 'caption' ? { ...l, ...patch } : l))
+      );
+    },
+    []
+  );
+
+  const handleClearAllCaptions = useCallback(() => {
+    pushHistory();
+    setLayers((prev) => prev.filter((l) => l.kind !== 'caption'));
+    notify('Cleared all captions');
+  }, [pushHistory, notify]);
+
+  const handleAddGeneratedCues = useCallback(
+    (cues: ParsedSrtCue[], replaceExisting: boolean) => {
+      if (cues.length === 0) return;
+      pushHistory();
+
+      // Inherit active caption style preset so freshly auto-generated Urdu captions look stunning immediately!
+      const activePreset =
+        CAPTION_STYLE_PRESETS.find((p) => p.id === activeCaptionStyleId) ??
+        CAPTION_STYLE_PRESETS[0];
+      const existingCap = layers.find((l) => l.kind === 'caption');
+      const styleBase: Partial<TextLayer> = existingCap
+        ? {
+            ...activePreset.patch,
+            y: existingCap.y,
+            x: existingCap.x,
+            fontSize: existingCap.fontSize,
+          }
+        : activePreset.patch;
+
+      const created = cues.map((c, idx) =>
+        createCaptionLayer(c.text, c.startTime, c.endTime, {
+          ...styleBase,
+          name: `Auto Urdu ${idx + 1}`,
+        })
+      );
+
+      setLayers((prev) => {
+        const base = replaceExisting ? prev.filter((l) => l.kind !== 'caption') : prev;
+        return [...base, ...created];
+      });
+
+      const maxCueEnd = Math.max(duration, ...created.map((c) => c.endTime));
+      if (maxCueEnd > duration) setDuration(Number(maxCueEnd.toFixed(1)));
+
+      setSelectedLayerId(created[0].id);
+      if (replaceExisting) {
+        setCurrentTime(created[0].startTime + 0.08);
+      }
+      if (mode !== 'video') {
+        setMode('video');
+        if (background.type === 'gradient' || background.type === 'solid') {
+          setBackground((b) => ({ ...b, type: 'demo-video' }));
+        }
+      }
+      if (activePreset.patch.fontFamily) {
+        ensureFontLoaded(activePreset.patch.fontFamily, activePreset.patch.fontWeight || 400).then(
+          () => setFontVersion((v) => v + 1)
+        );
+      }
+    },
+    [pushHistory, activeCaptionStyleId, layers, duration, mode, background.type]
   );
 
   const handleImportSrt = useCallback(
@@ -1076,6 +1101,8 @@ export function App() {
             favoriteFonts={favoriteFonts}
             loadingFontId={loadingFontId}
             settings={settings}
+            activeCaptionStyleId={activeCaptionStyleId}
+            onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
             onSelectFont={handleSelectFont}
             onToggleFavoriteFont={handleToggleFavoriteFont}
             onUploadCustomFont={handleUploadCustomFont}
@@ -1093,17 +1120,21 @@ export function App() {
               else handleAddTextLayer(txt);
             }}
             onAddCaptionAtPlayhead={handleAddCaptionAtPlayhead}
+            onAddGeneratedCues={handleAddGeneratedCues}
+            onApplyCaptionStylePreset={handleApplyCaptionStylePreset}
+            onUpdateAllCaptions={handleUpdateAllCaptions}
+            onClearAllCaptions={handleClearAllCaptions}
             onSelectLayer={setSelectedLayerId}
             onSeek={handleSeek}
+            onSetPlaying={setIsPlaying}
             onUpdateLayer={handleUpdateLayer}
             onDeleteLayer={handleDeleteLayer}
             onDuplicateLayer={handleDuplicateLayer}
             onMoveLayerOrder={handleMoveLayerOrder}
-            onApplyStyleToAllCaptions={handleApplyStyleToAllCaptions}
-            onAutoSplitScript={handleAutoSplitScript}
             onImportSrt={handleImportSrt}
             onExportSrt={handleExportSrt}
             onUpdateDuration={setDuration}
+            onNotify={notify}
           />
         </div>
 
@@ -1207,7 +1238,9 @@ export function App() {
           favoriteFonts={favoriteFonts}
           loadingFontId={loadingFontId}
           settings={settings}
+          activeCaptionStyleId={activeCaptionStyleId}
           textareaRef={mobileTextareaRef}
+          onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
           onSelectFont={handleSelectFont}
           onToggleFavoriteFont={handleToggleFavoriteFont}
           onUploadCustomFont={handleUploadCustomFont}
@@ -1221,19 +1254,23 @@ export function App() {
           onUploadVideo={handleUploadVideo}
           onAddTextLayer={handleAddTextLayer}
           onAddCaptionAtPlayhead={handleAddCaptionAtPlayhead}
+          onAddGeneratedCues={handleAddGeneratedCues}
+          onApplyCaptionStylePreset={handleApplyCaptionStylePreset}
+          onUpdateAllCaptions={handleUpdateAllCaptions}
+          onClearAllCaptions={handleClearAllCaptions}
           onSelectLayer={setSelectedLayerId}
           onSeek={handleSeek}
+          onSetPlaying={setIsPlaying}
           onTogglePlay={() => setIsPlaying((p) => !p)}
           onReplayAnim={handleReplayAnim}
           onUpdateLayer={handleUpdateLayer}
           onDeleteLayer={handleDeleteLayer}
           onDuplicateLayer={handleDuplicateLayer}
           onMoveLayerOrder={handleMoveLayerOrder}
-          onApplyStyleToAllCaptions={handleApplyStyleToAllCaptions}
-          onAutoSplitScript={handleAutoSplitScript}
           onImportSrt={handleImportSrt}
           onExportSrt={handleExportSrt}
           onUpdateDuration={setDuration}
+          onNotify={notify}
         />
       </div>
 
