@@ -160,6 +160,13 @@ export interface BackgroundConfig {
 export type UILanguage = 'en' | 'ur' | 'roman';
 export type UITheme = 'studio-dark' | 'midnight-gold' | 'clean-light';
 
+export type AIProvider = 'gemini' | 'groq';
+
+export interface DetectedAIModel {
+  id: string;
+  label: string;
+}
+
 export interface AppSettings {
   language: UILanguage;
   theme: UITheme;
@@ -177,8 +184,15 @@ export interface AppSettings {
   showWatermark: boolean;
   watermarkText: string;
   defaultFont: string;
-  groqApiKey?: string;
+  aiProvider: AIProvider;
   geminiApiKey?: string;
+  geminiModel?: string;
+  geminiModelLabel?: string;
+  geminiDetectedModels?: DetectedAIModel[];
+  groqApiKey?: string;
+  groqModel?: string;
+  groqModelLabel?: string;
+  groqDetectedModels?: DetectedAIModel[];
 }
 
 export interface LayerBounds {

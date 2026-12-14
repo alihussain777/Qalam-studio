@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showWatermark: false,
   watermarkText: 'قلم اسٹوڈیو',
   defaultFont: 'Jameel Noori Nastaleeq',
+  aiProvider: 'gemini',
 };
 
 export const DEFAULT_BACKGROUND: BackgroundConfig = {

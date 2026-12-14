@@ -1,20 +1,31 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Grid,
+  KeyRound,
   Keyboard,
+  Loader2,
   Palette,
+  Sparkles,
   Trash2,
   Type,
   Upload,
   X,
 } from 'lucide-react';
-import type { AppSettings, UILanguage, UITheme, UrduFont } from '../types/studio';
+import type { AIProvider, AppSettings, UILanguage, UITheme, UrduFont } from '../types/studio';
+import { analyzeApiKeyAndDetectModels } from '../utils/autoCaptionEngine';
+
+export type SettingsTab = 'general' | 'ai' | 'canvas' | 'export' | 'fonts' | 'shortcuts';
 
 interface SettingsModalProps {
   settings: AppSettings;
   fonts: UrduFont[];
   customFonts: UrduFont[];
+  initialTab?: SettingsTab;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUploadCustomFont: (file: File) => void;
   onDeleteCustomFont: (id: string) => void;
@@ -22,23 +33,106 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-type SettingsTab = 'general' | 'canvas' | 'export' | 'fonts' | 'shortcuts';
-
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   fonts,
   customFonts,
+  initialTab = 'general',
   onUpdateSettings,
   onUploadCustomFont,
   onDeleteCustomFont,
   onResetSavedProject,
   onClose,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('general');
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [showKey, setShowKey] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeStatus, setAnalyzeStatus] = useState('');
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [analyzeNote, setAnalyzeNote] = useState<string | null>(null);
   const fontInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  const activeProvider: AIProvider = settings.aiProvider || 'gemini';
+  const activeKey =
+    activeProvider === 'gemini' ? settings.geminiApiKey || '' : settings.groqApiKey || '';
+  const activeModel =
+    activeProvider === 'gemini' ? settings.geminiModel || '' : settings.groqModel || '';
+  const activeModelLabel =
+    activeProvider === 'gemini'
+      ? settings.geminiModelLabel || settings.geminiModel || ''
+      : settings.groqModelLabel || settings.groqModel || '';
+  const detectedModels =
+    activeProvider === 'gemini'
+      ? settings.geminiDetectedModels || []
+      : settings.groqDetectedModels || [];
+
+  const handleAnalyzeKey = async () => {
+    setAnalyzeError(null);
+    setAnalyzeNote(null);
+    if (!activeKey.trim()) {
+      setAnalyzeError('Paste your API key first, then tap Analyze & Auto-Load.');
+      return;
+    }
+
+    setAnalyzing(true);
+    setAnalyzeStatus('Analyzing API key...');
+    try {
+      const result = await analyzeApiKeyAndDetectModels(activeProvider, activeKey, (msg) =>
+        setAnalyzeStatus(msg)
+      );
+      if (activeProvider === 'gemini') {
+        onUpdateSettings({
+          aiProvider: 'gemini',
+          geminiApiKey: activeKey.trim(),
+          geminiModel: result.activeModel,
+          geminiModelLabel: result.activeLabel,
+          geminiDetectedModels: result.availableModels,
+        });
+      } else {
+        onUpdateSettings({
+          aiProvider: 'groq',
+          groqApiKey: activeKey.trim(),
+          groqModel: result.activeModel,
+          groqModelLabel: result.activeLabel,
+          groqDetectedModels: result.availableModels,
+        });
+      }
+      setAnalyzeNote(result.note);
+    } catch (err) {
+      setAnalyzeError(err instanceof Error ? err.message : 'Could not verify API key.');
+    } finally {
+      setAnalyzing(false);
+      setAnalyzeStatus('');
+    }
+  };
+
+  const handleClearKey = () => {
+    setAnalyzeError(null);
+    setAnalyzeNote(null);
+    if (activeProvider === 'gemini') {
+      onUpdateSettings({
+        geminiApiKey: '',
+        geminiModel: '',
+        geminiModelLabel: '',
+        geminiDetectedModels: [],
+      });
+    } else {
+      onUpdateSettings({
+        groqApiKey: '',
+        groqModel: '',
+        groqModelLabel: '',
+        groqDetectedModels: [],
+      });
+    }
+  };
 
   const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'general', label: 'Appearance', icon: <Palette className="h-4 w-4 shrink-0" /> },
+    { id: 'ai', label: 'AI & API', icon: <KeyRound className="h-4 w-4 shrink-0" /> },
     { id: 'canvas', label: 'Canvas', icon: <Grid className="h-4 w-4 shrink-0" /> },
     { id: 'export', label: 'Export', icon: <Download className="h-4 w-4 shrink-0" /> },
     { id: 'fonts', label: `Fonts (${customFonts.length})`, icon: <Type className="h-4 w-4 shrink-0" /> },
@@ -52,7 +146,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[84dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl shadow-2xl pb-safe sm:h-[540px] sm:flex-row sm:rounded-3xl"
+        className="flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl shadow-2xl pb-safe sm:h-[560px] sm:flex-row sm:rounded-3xl"
         style={{
           backgroundColor: 'var(--bg-panel)',
           border: '1px solid var(--border-strong)',
@@ -90,7 +184,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <X className="h-4 w-4" />
             </button>
           </div>
-          {/* Swipeable Mobile Tabs */}
           <div
             className="flex gap-1.5 overflow-x-auto no-scrollbar px-4 pb-3"
             style={{ borderBottom: '1px solid var(--border-subtle)' }}
@@ -168,6 +261,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="flex-1 space-y-5 overflow-y-auto p-4 pb-8 text-xs sm:p-5">
+            {/* ==================== TAB 1: APPEARANCE ==================== */}
             {tab === 'general' && (
               <>
                 <SettingBlock title="Interface Language">
@@ -282,6 +376,230 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </>
             )}
 
+            {/* ==================== TAB 2: PROFESSIONAL AI & API KEY AUTO-DETECTOR ==================== */}
+            {tab === 'ai' && (
+              <div className="space-y-4">
+                <p className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  Connect a free <b>Google Gemini</b> or <b>Groq Whisper</b> API key for 1-tap Video Audio → Urdu Auto-Captions. Paste any key and tap <b>Analyze &amp; Auto-Load</b> — Qalam Studio automatically detects and loads the latest working model for your key.
+                </p>
+
+                {/* Provider Selector */}
+                <SettingBlock title="AI Transcription Provider">
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['gemini', 'Google Gemini', 'Free AI Studio key'],
+                        ['groq', 'Groq Whisper', 'Free fast Urdu audio'],
+                      ] as const
+                    ).map(([id, title, sub]) => {
+                      const active = activeProvider === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            onUpdateSettings({ aiProvider: id });
+                            setAnalyzeError(null);
+                            setAnalyzeNote(null);
+                          }}
+                          className="rounded-2xl p-3 text-left transition active:scale-[0.98]"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                            boxShadow: active ? 'inset 0 0 0 1.5px var(--accent)' : 'none',
+                          }}
+                        >
+                          <div className="font-bold">{title}</div>
+                          <div className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            {sub}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SettingBlock>
+
+                {/* API Key Field */}
+                <SettingBlock
+                  title={activeProvider === 'gemini' ? 'Google Gemini API Key' : 'Groq API Key'}
+                >
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type={showKey ? 'text' : 'password'}
+                        value={activeKey}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (activeProvider === 'gemini') {
+                            onUpdateSettings({ geminiApiKey: val });
+                          } else {
+                            onUpdateSettings({ groqApiKey: val });
+                          }
+                        }}
+                        placeholder={
+                          activeProvider === 'gemini'
+                            ? 'Paste AIza... key from Google AI Studio'
+                            : 'Paste gsk_... key from Groq Console'
+                        }
+                        className="h-11 w-full rounded-xl pr-10 pl-3 font-mono text-xs outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowKey((s) => !s)}
+                        className="absolute top-1/2 right-2.5 -translate-y-1/2 p-1"
+                        style={{ color: 'var(--text-muted)' }}
+                        title={showKey ? 'Hide key' : 'Show key'}
+                      >
+                        {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <a
+                      href={
+                        activeProvider === 'gemini'
+                          ? 'https://aistudio.google.com/apikey'
+                          : 'https://console.groq.com/keys'
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline"
+                      style={{ color: 'var(--accent-strong)' }}
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>
+                        {activeProvider === 'gemini'
+                          ? 'Get Free Gemini Key (aistudio.google.com)'
+                          : 'Get Free Groq Key (console.groq.com)'}
+                      </span>
+                    </a>
+
+                    {activeKey && (
+                      <button
+                        type="button"
+                        onClick={handleClearKey}
+                        className="text-[11px] font-medium text-rose-400 hover:underline"
+                      >
+                        Remove Key
+                      </button>
+                    )}
+                  </div>
+                </SettingBlock>
+
+                {/* Analyze & Auto-Load Button */}
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={handleAnalyzeKey}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl text-xs font-bold transition active:scale-[0.98] disabled:opacity-60"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  {analyzing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>{analyzeStatus || 'Analyzing key...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      <span>Analyze Key &amp; Auto-Load Best Model</span>
+                    </>
+                  )}
+                </button>
+
+                {analyzeError && (
+                  <div className="rounded-2xl bg-rose-500/15 p-3 text-[11px] font-medium text-rose-400">
+                    {analyzeError}
+                  </div>
+                )}
+
+                {/* Live Connected Active Model Display */}
+                {activeModel && (
+                  <div
+                    className="space-y-2.5 rounded-2xl p-3.5"
+                    style={{
+                      backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                      border: '1px solid rgba(34, 197, 94, 0.35)',
+                    }}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-semibold text-emerald-400">
+                          Auto-Loaded Active Model
+                        </div>
+                        <div className="mt-0.5 text-sm font-bold">{activeModelLabel}</div>
+                        <div
+                          className="mt-0.5 font-mono text-[10px]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          Model ID: {activeModel}
+                        </div>
+                        {analyzeNote && (
+                          <div className="mt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            {analyzeNote}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Switch among all detected models on this key */}
+                    {detectedModels.length > 1 && (
+                      <div className="space-y-1 pt-1">
+                        <label
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          All Detected Models on Your Key ({detectedModels.length})
+                        </label>
+                        <select
+                          value={activeModel}
+                          onChange={(e) => {
+                            const picked = detectedModels.find((m) => m.id === e.target.value);
+                            if (!picked) return;
+                            if (activeProvider === 'gemini') {
+                              onUpdateSettings({
+                                geminiModel: picked.id,
+                                geminiModelLabel: picked.label,
+                              });
+                            } else {
+                              onUpdateSettings({
+                                groqModel: picked.id,
+                                groqModelLabel: picked.label,
+                              });
+                            }
+                          }}
+                          className="h-9 w-full rounded-xl px-2.5 text-xs outline-none"
+                          style={{
+                            backgroundColor: 'var(--bg-panel)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          {detectedModels.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.label} ({m.id})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div
+                  className="rounded-2xl p-3 text-[11px] leading-relaxed"
+                  style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-muted)' }}
+                >
+                  Privacy: Keys are stored strictly in your own browser/phone local storage and sent directly to Google or Groq only when you generate captions.
+                </div>
+              </div>
+            )}
+
+            {/* ==================== TAB 3: CANVAS ==================== */}
             {tab === 'canvas' && (
               <>
                 <ToggleRow
@@ -323,6 +641,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </>
             )}
 
+            {/* ==================== TAB 4: EXPORT ==================== */}
             {tab === 'export' && (
               <>
                 <SettingBlock title="Image Format">
@@ -434,6 +753,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </>
             )}
 
+            {/* ==================== TAB 5: CUSTOM FONTS ==================== */}
             {tab === 'fonts' && (
               <div className="space-y-3.5">
                 <p style={{ color: 'var(--text-secondary)' }}>
@@ -484,15 +804,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
+            {/* ==================== TAB 6: CONTROLS ==================== */}
             {tab === 'shortcuts' && (
               <div className="space-y-2">
                 {[
                   ['1-Finger Drag', 'Move Urdu text anywhere on canvas'],
                   ['2-Finger Pinch', 'Resize Urdu text smoothly on touchscreen'],
                   ['2-Finger Twist', 'Rotate Urdu text freely on touchscreen'],
-                  ['Double-Tap Text', 'Jump directly into Urdu text editor'],
+                  ['Drag Up to Top Bar', 'Delete dragged text without blocking 9:16 canvas'],
+                  ['Press & Hold Text', 'Open quick Edit / Style / Copy / Lock / Delete menu'],
                   ['Space', 'Play / Pause preview (Desktop)'],
-                  ['Ctrl+Z / Ctrl+Y', 'Undo / Redo (Desktop)'],
                 ].map(([key, desc]) => (
                   <div
                     key={key}

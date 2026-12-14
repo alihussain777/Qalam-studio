@@ -85,6 +85,8 @@ interface LeftSidebarProps {
   onImportSrt: (file: File) => void;
   onExportSrt: () => void;
   onUpdateDuration: (sec: number) => void;
+  onOpenApiGuide: () => void;
+  onOpenAiSettings: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -139,6 +141,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onImportSrt,
   onExportSrt,
   onUpdateDuration,
+  onOpenApiGuide,
+  onOpenAiSettings,
   onNotify,
 }) => {
   const [fontSearch, setFontSearch] = useState('');
@@ -775,6 +779,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               onImportSrt={onImportSrt}
               onExportSrt={onExportSrt}
               onUploadVideo={onUploadVideo}
+              onOpenApiGuide={onOpenApiGuide}
+              onOpenAiSettings={onOpenAiSettings}
               onNotify={onNotify}
             />
           </div>

@@ -3,12 +3,12 @@ import {
   Check,
   Download,
   FileAudio,
-  KeyRound,
   List,
   Mic,
   MicOff,
   Palette,
   Plus,
+  Settings,
   Sparkles,
   Trash2,
   Upload,
@@ -56,11 +56,12 @@ interface AutoCaptionsStudioProps {
   onImportSrt: (file: File) => void;
   onExportSrt: () => void;
   onUploadVideo: (file: File) => void;
+  onOpenApiGuide: () => void;
+  onOpenAiSettings: () => void;
   onNotify: (msg: string) => void;
 }
 
 type StudioSubTab = 'auto' | 'styles' | 'cues';
-type AIProvider = 'groq' | 'gemini';
 
 export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
   background,
@@ -84,12 +85,12 @@ export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
   onImportSrt,
   onExportSrt,
   onUploadVideo,
+  onOpenApiGuide,
+  onOpenAiSettings,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<StudioSubTab>('auto');
   const [chunkMode, setChunkMode] = useState<CaptionChunkMode>('short');
-  const [aiProvider, setAiProvider] = useState<AIProvider>('groq');
-  const [showKeyBox, setShowKeyBox] = useState(false);
 
   // Live Voice Auto-Caption state
   const [isLiveListening, setIsLiveListening] = useState(false);
@@ -122,7 +123,23 @@ export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
   }, []);
 
   const hasUploadedVideo = background.type === 'video' && Boolean(background.videoUrl);
-  const currentApiKey = aiProvider === 'groq' ? settings.groqApiKey || '' : settings.geminiApiKey || '';
+  const activeProvider = settings.aiProvider || 'gemini';
+  const activeKey =
+    activeProvider === 'gemini' ? settings.geminiApiKey?.trim() || '' : settings.groqApiKey?.trim() || '';
+  const hasAnyAiKey = Boolean(settings.geminiApiKey?.trim() || settings.groqApiKey?.trim());
+  const effectiveProvider = activeKey
+    ? activeProvider
+    : settings.geminiApiKey?.trim()
+    ? 'gemini'
+    : 'groq';
+  const effectiveKey =
+    effectiveProvider === 'gemini'
+      ? settings.geminiApiKey?.trim() || ''
+      : settings.groqApiKey?.trim() || '';
+  const effectiveModelLabel =
+    effectiveProvider === 'gemini'
+      ? settings.geminiModelLabel || settings.geminiModel || 'Auto-Detect Gemini'
+      : settings.groqModelLabel || settings.groqModel || 'whisper-large-v3';
 
   const firstCaption = captionLayers[0];
   const currentCaptionY = firstCaption?.y ?? 0.86;
@@ -174,17 +191,13 @@ export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
 
   const handleAiVideoTranscribe = async () => {
     setGenError(null);
-    if (!hasUploadedVideo || !background.videoUrl) {
-      videoInputRef.current?.click();
+    // Professional flow: if no API key configured yet, open friendly Free Setup Guide!
+    if (!hasAnyAiKey || !effectiveKey) {
+      onOpenApiGuide();
       return;
     }
-    if (!currentApiKey.trim()) {
-      setShowKeyBox(true);
-      setGenError(
-        aiProvider === 'groq'
-          ? 'Paste your free Groq API key below (console.groq.com) for direct MP4 Urdu Whisper AI.'
-          : 'Paste your Google Gemini API key below (aistudio.google.com) for direct MP4 Urdu AI captions.'
-      );
+    if (!hasUploadedVideo || !background.videoUrl) {
+      videoInputRef.current?.click();
       return;
     }
 
@@ -192,11 +205,12 @@ export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
     setGenProgress(6);
     setGenStatus('Preparing video audio...');
     try {
-      const cues =
-        aiProvider === 'groq'
+      const result =
+        effectiveProvider === 'groq'
           ? await transcribeUrduWithGroq({
               videoUrl: background.videoUrl,
-              apiKey: currentApiKey,
+              apiKey: effectiveKey,
+              model: settings.groqModel,
               chunkMode,
               onProgress: (p, m) => {
                 setGenProgress(p);
@@ -205,18 +219,27 @@ export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
             })
           : await transcribeUrduWithGemini({
               videoUrl: background.videoUrl,
-              apiKey: currentApiKey,
+              apiKey: effectiveKey,
+              model: settings.geminiModel,
+              fallbackModels: (settings.geminiDetectedModels || []).map((m) => m.id),
               chunkMode,
               onProgress: (p, m) => {
                 setGenProgress(p);
                 setGenStatus(m);
               },
+              onDetectedModelChange: (modelId, label, all) => {
+                onUpdateSettings({
+                  geminiModel: modelId,
+                  geminiModelLabel: label,
+                  geminiDetectedModels: all,
+                });
+              },
             });
 
-      onAddGeneratedCues(cues, true);
+      onAddGeneratedCues(result.cues, true);
       setGenProgress(100);
-      setGenStatus(`Generated ${cues.length} synced Urdu captions!`);
-      onNotify(`Auto-generated ${cues.length} Urdu captions!`);
+      setGenStatus(`Done (${result.usedModel}) · ${result.cues.length} captions`);
+      onNotify(`Generated ${result.cues.length} Urdu captions via ${result.usedModel}`);
       setTimeout(() => {
         setIsGenerating(false);
         setSubTab('styles');
@@ -463,81 +486,37 @@ export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
             )}
           </div>
 
-          {/* ENGINE 2: Direct AI Video Audio -> Urdu Captions (Groq Whisper v3 / Gemini) */}
+          {/* ENGINE 2: Clean 1-Button Direct AI Video Audio → Urdu Captions (Key lives in Settings!) */}
           <div
             className="space-y-2.5 rounded-2xl p-3"
             style={{ backgroundColor: 'var(--bg-surface)' }}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <FileAudio className="h-4 w-4 text-emerald-400" />
-                <div>
-                  <div className="text-xs font-bold">AI Video Audio → Urdu</div>
-                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    Exact Urdu timestamps straight from uploaded MP4/WebM
+                <FileAudio className="h-4 w-4 shrink-0 text-emerald-400" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold">Auto-Generate Urdu From Video</div>
+                  <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {hasAnyAiKey ? (
+                      <span className="text-emerald-400">
+                        Active · {effectiveModelLabel}
+                      </span>
+                    ) : (
+                      '1-tap free Gemini / Whisper AI audio transcription'
+                    )}
                   </div>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setShowKeyBox((v) => !v)}
-                className="flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] font-semibold"
+                onClick={hasAnyAiKey ? onOpenAiSettings : onOpenApiGuide}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
                 style={{ backgroundColor: 'var(--bg-panel)', color: 'var(--text-secondary)' }}
-                title="Configure AI API Key"
+                title="AI & API Key Settings"
               >
-                <KeyRound className="h-3 w-3" />
-                <span>{currentApiKey ? 'Key ✓' : 'API Key'}</span>
+                <Settings className="h-3.5 w-3.5" />
               </button>
             </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  ['groq', 'Whisper v3 (Groq)'],
-                  ['gemini', 'Gemini 2.5 AI'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setAiProvider(id)}
-                  className="h-8 rounded-xl text-[11px] font-semibold transition"
-                  style={{
-                    backgroundColor: aiProvider === id ? 'var(--bg-panel)' : 'transparent',
-                    color: aiProvider === id ? 'var(--accent-strong)' : 'var(--text-secondary)',
-                    boxShadow: aiProvider === id ? 'inset 0 0 0 1px var(--accent)' : 'inset 0 0 0 1px var(--border-subtle)',
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {showKeyBox && (
-              <div className="space-y-1.5">
-                <input
-                  type="password"
-                  value={currentApiKey}
-                  onChange={(e) =>
-                    onUpdateSettings(
-                      aiProvider === 'groq'
-                        ? { groqApiKey: e.target.value }
-                        : { geminiApiKey: e.target.value }
-                    )
-                  }
-                  placeholder={
-                    aiProvider === 'groq'
-                      ? 'gsk_... (Free key from console.groq.com)'
-                      : 'AIza... (Free key from aistudio.google.com)'
-                  }
-                  className="h-9 w-full rounded-xl px-3 text-xs outline-none"
-                  style={{ backgroundColor: 'var(--bg-panel)', color: 'var(--text-primary)' }}
-                />
-                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  Saved locally on your device only — directly transcribes your video audio into Urdu.
-                </p>
-              </div>
-            )}
 
             <button
               type="button"
@@ -548,9 +527,11 @@ export const AutoCaptionsStudio: React.FC<AutoCaptionsStudioProps> = ({
             >
               <Sparkles className="h-4 w-4" />
               <span>
-                {hasUploadedVideo
-                  ? 'Auto-Generate Urdu From Video Audio'
-                  : 'Upload Video First for AI Audio Captions'}
+                {!hasAnyAiKey
+                  ? 'Auto-Generate Urdu From Video'
+                  : hasUploadedVideo
+                  ? 'Auto-Generate Urdu From Video'
+                  : 'Pick Video & Auto-Generate Urdu'}
               </span>
             </button>
           </div>

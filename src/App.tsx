@@ -10,12 +10,13 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
+import { ApiKeyGuideModal } from './components/ApiKeyGuideModal';
 import { CanvasStage } from './components/CanvasStage';
 import { ExportModal } from './components/ExportModal';
 import { LeftSidebar, type LeftTab } from './components/LeftSidebar';
 import { MobileBottomDock, type MobileTab } from './components/MobileBottomDock';
 import { RightInspector } from './components/RightInspector';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { VideoTimeline } from './components/VideoTimeline';
 import { BUILTIN_URDU_FONTS, ensureFontLoaded } from './data/fonts';
 import {
@@ -124,6 +125,8 @@ export function App() {
   const [mobileTab, setMobileTab] = useState<MobileTab | null>(null);
   const [activeCaptionStyleId, setActiveCaptionStyleId] = useState<string>('royal-nastaliq-gold');
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [showApiGuide, setShowApiGuide] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
@@ -1060,7 +1063,10 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setShowSettings(true)}
+            onClick={() => {
+              setSettingsTab('general');
+              setShowSettings(true);
+            }}
             className="flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95"
             style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
             title="Settings"
@@ -1134,6 +1140,11 @@ export function App() {
             onImportSrt={handleImportSrt}
             onExportSrt={handleExportSrt}
             onUpdateDuration={setDuration}
+            onOpenApiGuide={() => setShowApiGuide(true)}
+            onOpenAiSettings={() => {
+              setSettingsTab('ai');
+              setShowSettings(true);
+            }}
             onNotify={notify}
           />
         </div>
@@ -1270,16 +1281,35 @@ export function App() {
           onImportSrt={handleImportSrt}
           onExportSrt={handleExportSrt}
           onUpdateDuration={setDuration}
+          onOpenApiGuide={() => setShowApiGuide(true)}
+          onOpenAiSettings={() => {
+            setSettingsTab('ai');
+            setShowSettings(true);
+          }}
           onNotify={notify}
         />
       </div>
 
       {/* ===================== MODALS & MINIMAL TOAST ===================== */}
+      {showApiGuide && (
+        <ApiKeyGuideModal
+          defaultProvider={settings.aiProvider || 'gemini'}
+          onOpenAiSettings={(prov) => {
+            setSettings((s) => ({ ...s, aiProvider: prov }));
+            setShowApiGuide(false);
+            setSettingsTab('ai');
+            setShowSettings(true);
+          }}
+          onClose={() => setShowApiGuide(false)}
+        />
+      )}
+
       {showSettings && (
         <SettingsModal
           settings={settings}
           fonts={allFonts}
           customFonts={customFonts}
+          initialTab={settingsTab}
           onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
           onUploadCustomFont={handleUploadCustomFont}
           onDeleteCustomFont={handleDeleteCustomFont}

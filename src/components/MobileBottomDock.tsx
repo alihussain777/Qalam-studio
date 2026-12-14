@@ -109,6 +109,8 @@ interface MobileBottomDockProps {
   onImportSrt: (file: File) => void;
   onExportSrt: () => void;
   onUpdateDuration: (sec: number) => void;
+  onOpenApiGuide: () => void;
+  onOpenAiSettings: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -214,6 +216,8 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   onImportSrt,
   onExportSrt,
   onUpdateDuration,
+  onOpenApiGuide,
+  onOpenAiSettings,
   onNotify,
 }) => {
   const [fontSearch, setFontSearch] = useState('');
@@ -1356,6 +1360,8 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
                 onImportSrt={onImportSrt}
                 onExportSrt={onExportSrt}
                 onUploadVideo={onUploadVideo}
+                onOpenApiGuide={onOpenApiGuide}
+                onOpenAiSettings={onOpenAiSettings}
                 onNotify={onNotify}
               />
             )}
