@@ -692,6 +692,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </SettingBlock>
 
+                <SettingBlock title="Video Quality (Resolution)">
+                  <div className="grid grid-cols-4 gap-2">
+                    {(
+                      [
+                        [360, '360p'],
+                        [480, '480p'],
+                        [720, '720p HD'],
+                        [1080, '1080p'],
+                      ] as const
+                    ).map(([res, label]) => (
+                      <button
+                        key={res}
+                        type="button"
+                        onClick={() => onUpdateSettings({ exportVideoResolution: res })}
+                        className="h-10 rounded-xl text-xs font-semibold"
+                        style={{
+                          backgroundColor:
+                            (settings.exportVideoResolution || 720) === res
+                              ? 'var(--accent)'
+                              : 'var(--bg-surface)',
+                          color:
+                            (settings.exportVideoResolution || 720) === res
+                              ? 'var(--accent-ink)'
+                              : 'var(--text-primary)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </SettingBlock>
+
                 <SettingBlock title="Video Frame Rate">
                   <div className="grid grid-cols-3 gap-2">
                     {([24, 30, 60] as const).map((fps) => (

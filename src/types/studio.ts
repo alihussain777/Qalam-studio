@@ -1,6 +1,8 @@
 export type StudioMode = 'image' | 'video';
 
-export type CanvasAspect = '1:1' | '9:16' | '16:9' | '4:5' | '4:3';
+export type CanvasAspect = 'original' | '1:1' | '9:16' | '16:9' | '4:5' | '4:3';
+
+export type VideoResolution = 360 | 480 | 720 | 1080;
 
 export type FontCategory = 'all' | 'nastaliq' | 'calligraphy' | 'naskh' | 'modern' | 'custom';
 
@@ -146,6 +148,9 @@ export interface BackgroundConfig {
   imageFit: 'cover' | 'contain';
   videoUrl?: string;
   videoName?: string;
+  /** Exact native pixel size of the uploaded photo or video so 'original' aspect exports pure media with zero canvas bars */
+  mediaWidth?: number;
+  mediaHeight?: number;
   demoScene: 'midnight-aurora' | 'golden-dust' | 'emerald-waves' | 'crimson-cinema';
   brightness: number; // 0.3..1.7
   contrast: number;   // 0.5..1.8
@@ -176,6 +181,7 @@ export interface AppSettings {
   exportImageFormat: 'png' | 'jpeg' | 'webp';
   exportImageScale: 1 | 1.5 | 2;
   exportQuality: number;
+  exportVideoResolution: VideoResolution;
   exportVideoFps: 24 | 30 | 60;
   exportVideoBitrateMbps: 4 | 8 | 14;
   imageAnimDuration: number;

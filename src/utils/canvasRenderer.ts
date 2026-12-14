@@ -300,20 +300,22 @@ function drawBackground(
     ? `brightness(${bg.brightness}) contrast(${bg.contrast})${bg.blur > 0 ? ` blur(${bg.blur * (w / 1080)}px)` : ''}`
     : 'none';
 
-  if (bg.type === 'video' && bgVideo && bgVideo.readyState >= 2) {
-    if (needsFilter) ctx.filter = filterStr;
-    const vw = bgVideo.videoWidth || w;
-    const vh = bgVideo.videoHeight || h;
-    const scale =
-      bg.imageFit === 'contain'
-        ? Math.min(w / vw, h / vh)
-        : Math.max(w / vw, h / vh);
-    const dw = vw * scale;
-    const dh = vh * scale;
+  if (bg.type === 'video') {
     ctx.fillStyle = '#050608';
     ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(bgVideo, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    if (needsFilter) ctx.filter = 'none';
+    if (bgVideo && bgVideo.readyState >= 2) {
+      if (needsFilter) ctx.filter = filterStr;
+      const vw = bgVideo.videoWidth || w;
+      const vh = bgVideo.videoHeight || h;
+      const scale =
+        bg.imageFit === 'contain'
+          ? Math.min(w / vw, h / vh)
+          : Math.max(w / vw, h / vh);
+      const dw = vw * scale;
+      const dh = vh * scale;
+      ctx.drawImage(bgVideo, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      if (needsFilter) ctx.filter = 'none';
+    }
   } else if (bg.type === 'demo-video') {
     if (needsFilter) ctx.filter = filterStr;
     drawDemoVideoScene(ctx, w, h, bg.demoScene, time);

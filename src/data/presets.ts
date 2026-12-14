@@ -6,15 +6,69 @@ import type {
   CaptionStylePreset,
   StylePreset,
   TextLayer,
+  VideoResolution,
 } from '../types/studio';
 
 export const ASPECT_DIMENSIONS: Record<CanvasAspect, { width: number; height: number; label: string; tag: string }> = {
+  original: { width: 1080, height: 1920, label: 'Original', tag: 'Exact Video / Photo' },
   '1:1': { width: 1080, height: 1080, label: '1:1 Square', tag: 'Instagram / DP' },
   '9:16': { width: 1080, height: 1920, label: '9:16 Vertical', tag: 'Reels / TikTok / Status' },
   '16:9': { width: 1920, height: 1080, label: '16:9 Widescreen', tag: 'YouTube / Cinema' },
   '4:5': { width: 1080, height: 1350, label: '4:5 Portrait', tag: 'IG Feed / Poetry' },
   '4:3': { width: 1440, height: 1080, label: '4:3 Classic', tag: 'Presentation / Card' },
 };
+
+const roundEven = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+/** Computes logical canvas reference dimensions — matches exact uploaded video/photo ratio when aspect === 'original'. */
+export function resolveCanvasDimensions(
+  aspect: CanvasAspect,
+  background?: Pick<BackgroundConfig, 'mediaWidth' | 'mediaHeight'>
+): { width: number; height: number } {
+  if (
+    aspect === 'original' &&
+    background?.mediaWidth &&
+    background?.mediaHeight &&
+    background.mediaWidth > 0 &&
+    background.mediaHeight > 0
+  ) {
+    const ratio = background.mediaWidth / background.mediaHeight;
+    if (ratio >= 1) {
+      return { width: roundEven(Math.min(2400, 1080 * ratio)), height: 1080 };
+    }
+    return { width: 1080, height: roundEven(Math.min(2400, 1080 / ratio)) };
+  }
+  const preset = ASPECT_DIMENSIONS[aspect] ?? ASPECT_DIMENSIONS['1:1'];
+  return { width: preset.width, height: preset.height };
+}
+
+/** Computes exact H.264/WebM-safe even output dimensions for 360p / 480p / 720p / 1080p video exports. */
+export function resolveVideoExportDimensions(
+  aspect: CanvasAspect,
+  resolution: VideoResolution = 720,
+  background?: Pick<BackgroundConfig, 'mediaWidth' | 'mediaHeight'>,
+  mediaDims?: { width: number; height: number } | null
+): { width: number; height: number } {
+  const shortSide = resolution || 720;
+  let ratio: number;
+  if (aspect === 'original' && mediaDims && mediaDims.width > 0 && mediaDims.height > 0) {
+    ratio = mediaDims.width / mediaDims.height;
+  } else {
+    const base = resolveCanvasDimensions(aspect, background);
+    ratio = base.width / base.height;
+  }
+
+  let w: number;
+  let h: number;
+  if (ratio >= 1) {
+    h = shortSide;
+    w = Math.min(2160, shortSide * ratio);
+  } else {
+    w = shortSide;
+    h = Math.min(2160, shortSide / ratio);
+  }
+  return { width: roundEven(w), height: roundEven(h) };
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'en',
@@ -25,6 +79,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   exportImageFormat: 'png',
   exportImageScale: 1,
   exportQuality: 0.95,
+  exportVideoResolution: 720,
   exportVideoFps: 30,
   exportVideoBitrateMbps: 8,
   imageAnimDuration: 5,

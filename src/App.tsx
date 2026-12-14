@@ -219,17 +219,20 @@ export function App() {
         if (saved && Array.isArray(saved.layers) && saved.layers.length > 0) {
           setProjectName(saved.name || 'Qalam Urdu Design');
           setMode(saved.mode || 'image');
-          setAspect(saved.aspect || '1:1');
           setDuration(saved.duration || 10);
           const cleanBg = { ...DEFAULT_BACKGROUND, ...saved.background };
+          let restoredAspect = saved.aspect || '1:1';
           if (cleanBg.imageUrl?.startsWith('blob:')) {
             cleanBg.imageUrl = undefined;
             if (cleanBg.type === 'image') cleanBg.type = 'gradient';
+            if (restoredAspect === 'original') restoredAspect = '1:1';
           }
           if (cleanBg.videoUrl?.startsWith('blob:')) {
             cleanBg.videoUrl = undefined;
             if (cleanBg.type === 'video') cleanBg.type = 'demo-video';
+            if (restoredAspect === 'original') restoredAspect = '9:16';
           }
+          setAspect(restoredAspect);
           setBackground(cleanBg);
           setLayers(saved.layers);
           setSelectedLayerId(saved.layers[0]?.id ?? null);
@@ -281,6 +284,13 @@ export function App() {
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       setBgImage(img);
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setBackground((b) =>
+          b.mediaWidth === img.naturalWidth && b.mediaHeight === img.naturalHeight
+            ? b
+            : { ...b, mediaWidth: img.naturalWidth, mediaHeight: img.naturalHeight }
+        );
+      }
       setFontVersion((v) => v + 1);
       setLoadingStatusText(null);
     };
@@ -642,7 +652,19 @@ export function App() {
       setLoadingStatusText('Loading photo...');
       const url = URL.createObjectURL(file);
       pushHistory();
-      setBackground((b) => ({ ...b, type: 'image', imageUrl: url }));
+      setBackground((b) => ({
+        ...b,
+        type: 'image',
+        imageUrl: url,
+        imageFit: 'cover',
+        pattern: 'none',
+        overlayOpacity: 0,
+        vignette: 0,
+        blur: 0,
+        brightness: 1,
+        contrast: 1,
+      }));
+      setAspect('original');
       setMode('image');
       setIsPlaying(false);
       notify(`Loaded ${file.name}`);
@@ -658,7 +680,25 @@ export function App() {
       setIsPlaying(false);
       setCurrentTime(0);
       setMode('video');
-      setBackground((b) => ({ ...b, type: 'video', videoUrl: url, videoName: file.name }));
+      setAspect('original');
+      // Strip default canvas overlay/vignette/pattern so pure video exports cleanly with zero canvas border!
+      setBackground((b) => ({
+        ...b,
+        type: 'video',
+        videoUrl: url,
+        videoName: file.name,
+        imageFit: 'cover',
+        pattern: 'none',
+        overlayOpacity: 0,
+        vignette: 0,
+        blur: 0,
+        brightness: 1,
+        contrast: 1,
+      }));
+      // Remove untouched starter photo poetry placeholder so the user's video starts clean
+      setLayers((prev) =>
+        prev.filter((l) => l.id !== 'welcome-main' && l.id !== 'welcome-sub')
+      );
 
       const vid = videoElRef.current;
       if (vid) {
@@ -1005,24 +1045,46 @@ export function App() {
       className="flex h-[100dvh] w-screen flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}
     >
-      {/* Hidden Source Video Element */}
+      {/* Source Video Element kept inside viewport bounds (NOT display:none) so Android WebView ALWAYS decodes full duration & first frame immediately */}
       <video
         ref={videoElRef}
         playsInline
+        preload="auto"
         crossOrigin="anonymous"
-        className="hidden"
+        style={{
+          position: 'fixed',
+          left: 0,
+          top: 0,
+          width: 8,
+          height: 8,
+          opacity: 0.001,
+          pointerEvents: 'none',
+          zIndex: -50,
+        }}
         onLoadedMetadata={(e) => {
           const vid = e.currentTarget;
           if (Number.isFinite(vid.duration) && vid.duration > 0) {
-            setDuration(Number(vid.duration.toFixed(1)));
+            setDuration(Number(vid.duration.toFixed(2)));
           }
           if (vid.videoWidth && vid.videoHeight) {
-            const ratio = vid.videoWidth / vid.videoHeight;
-            if (ratio < 0.72) setAspect('9:16');
-            else if (ratio > 1.45) setAspect('16:9');
-            else if (ratio < 0.92) setAspect('4:5');
-            else setAspect('1:1');
+            setBackground((b) => ({
+              ...b,
+              mediaWidth: vid.videoWidth,
+              mediaHeight: vid.videoHeight,
+            }));
+            setAspect('original');
           }
+          if (vid.currentTime === 0) {
+            try {
+              vid.currentTime = 0.04;
+            } catch {
+              // ignore
+            }
+          }
+          setVideoReadyTick((x) => x + 1);
+          setLoadingStatusText(null);
+        }}
+        onLoadedData={() => {
           setVideoReadyTick((x) => x + 1);
           setLoadingStatusText(null);
         }}
@@ -1041,9 +1103,9 @@ export function App() {
         }}
       />
 
-      {/* ===================== CLEAN MINIMAL TOP APP BAR (ANDROID + DESKTOP) ===================== */}
+      {/* ===================== CLEAN MINIMAL TOP APP BAR (ZERO OVERLAP EVEN ON 360px ANDROID!) ===================== */}
       <header
-        className="flex min-h-[54px] shrink-0 items-center justify-between gap-2 px-3 lg:h-13 lg:px-4"
+        className="flex min-h-[52px] shrink-0 items-center justify-between gap-1 px-2 sm:px-3 lg:h-13 lg:px-4"
         style={{
           backgroundColor: 'var(--bg-panel)',
           borderBottom: '1px solid var(--border-subtle)',
@@ -1051,12 +1113,12 @@ export function App() {
         }}
       >
         {/* Left: Bespoke Background-Removed Qalam Logo + Mode Toggle */}
-        <div className="flex min-w-0 items-center gap-2 lg:gap-3">
-          <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <img
               src="/logo.png"
               alt="Qalam Studio"
-              className="h-8 w-8 object-contain drop-shadow-[0_2px_6px_rgba(229,184,92,0.35)]"
+              className="h-7 w-7 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(229,184,92,0.35)] sm:h-8 sm:w-8"
             />
             <span className="hidden text-sm font-semibold tracking-tight sm:inline">
               {t(settings.language, 'appTitle')}
@@ -1071,51 +1133,51 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSwitchMode('image')}
-              className="flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition"
+              className="flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-semibold transition sm:px-2.5"
               style={{
                 backgroundColor: mode === 'image' ? 'var(--accent)' : 'transparent',
                 color: mode === 'image' ? 'var(--accent-ink)' : 'var(--text-secondary)',
               }}
             >
-              <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+              <ImageIcon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
               <span>Photo</span>
             </button>
             <button
               type="button"
               onClick={() => handleSwitchMode('video')}
-              className="flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition"
+              className="flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-semibold transition sm:px-2.5"
               style={{
                 backgroundColor: mode === 'video' ? 'var(--accent)' : 'transparent',
                 color: mode === 'video' ? 'var(--accent-ink)' : 'var(--text-secondary)',
               }}
             >
-              <Film className="h-3.5 w-3.5 shrink-0" />
+              <Film className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
               <span>Video</span>
             </button>
           </div>
         </div>
 
         {/* Right: Undo/Redo + Desktop Quick Actions + Settings + Export */}
-        <div className="flex shrink-0 items-center gap-1 lg:gap-1.5">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           <button
             type="button"
             onClick={handleUndo}
             disabled={history.length === 0}
-            className="flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 sm:h-8 sm:w-8"
             style={{ color: 'var(--text-secondary)' }}
             title="Undo"
           >
-            <Undo2 className="h-4 w-4" />
+            <Undo2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
           <button
             type="button"
             onClick={handleRedo}
             disabled={future.length === 0}
-            className="flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 sm:h-8 sm:w-8"
             style={{ color: 'var(--text-secondary)' }}
             title="Redo"
           >
-            <Redo2 className="h-4 w-4" />
+            <Redo2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
 
           {/* Desktop-only quick toolbar actions */}
@@ -1156,11 +1218,11 @@ export function App() {
               setSettingsTab('general');
               setShowSettings(true);
             }}
-            className="flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 sm:h-8 sm:w-8"
             style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
             title="Settings"
           >
-            <Settings className="h-4 w-4" />
+            <Settings className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
 
           <button
@@ -1169,7 +1231,7 @@ export function App() {
               setCompletedExport(null);
               setShowExport(true);
             }}
-            className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition active:scale-95"
+            className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition active:scale-95 sm:h-8 sm:gap-1.5 sm:px-3.5 sm:text-xs"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
             <Download className="h-3.5 w-3.5 shrink-0" />
@@ -1438,6 +1500,7 @@ export function App() {
           <ExportModal
             mode={mode}
             aspect={aspect}
+            background={background}
             duration={duration}
             captionCount={captionCount}
             settings={settings}

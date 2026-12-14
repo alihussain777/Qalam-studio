@@ -1546,7 +1546,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
                             color: aspect === key ? 'var(--accent-ink)' : 'var(--text-primary)',
                           }}
                         >
-                          {key}
+                          {key === 'original' ? 'Original' : key}
                         </button>
                       ))}
                     </div>

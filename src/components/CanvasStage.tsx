@@ -14,7 +14,7 @@ import {
   Unlock,
   Upload,
 } from 'lucide-react';
-import { ASPECT_DIMENSIONS } from '../data/presets';
+import { resolveCanvasDimensions } from '../data/presets';
 import type {
   AppSettings,
   BackgroundConfig,
@@ -141,7 +141,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
   // Long-press / Right-click floating quick menu state
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
-  const dims = ASPECT_DIMENSIONS[aspect];
+  const dims = resolveCanvasDimensions(aspect, background);
   // Ultra-crisp native-pixel HiDPI backing resolution: matches real Android AMOLED pixel density
   // (zero pixelation on pinch-resize!) while cutting wasted off-screen overdraw by ~55% for 60fps fluidity.
   const dpr = typeof window !== 'undefined' ? Math.min(2.5, window.devicePixelRatio || 1.5) : 1.5;
@@ -683,7 +683,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
             className="mx-0.5 shrink-0 px-1.5 text-[11px] font-medium tabular-nums"
             style={{ color: 'var(--text-muted)' }}
           >
-            {aspect}
+            {aspect === 'original' ? 'Original' : aspect}
           </span>
 
           {selectedLayer && (
