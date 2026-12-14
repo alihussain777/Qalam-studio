@@ -47,7 +47,13 @@ const easeOutBounce = (x: number) => {
   return n1 * (x -= 2.625 / d1) * x + 0.984375;
 };
 
+const rgbaCache = new Map<string, string>();
 function hexToRgba(hex: string, alpha: number): string {
+  const aKey = Math.round(clamp01(alpha) * 1000);
+  const cacheKey = `${hex}|${aKey}`;
+  const hit = rgbaCache.get(cacheKey);
+  if (hit) return hit;
+
   const clean = hex.replace('#', '');
   const full =
     clean.length === 3
@@ -60,7 +66,60 @@ function hexToRgba(hex: string, alpha: number): string {
   const r = (num >> 16) & 255;
   const g = (num >> 8) & 255;
   const b = num & 255;
-  return `rgba(${r}, ${g}, ${b}, ${clamp01(alpha)})`;
+  const out = `rgba(${r}, ${g}, ${b}, ${aKey / 1000})`;
+  if (rgbaCache.size > 256) rgbaCache.clear();
+  rgbaCache.set(cacheKey, out);
+  return out;
+}
+
+/* ---------------- Mobile GPU Performance Caches ---------------- */
+let bgCacheCanvas: HTMLCanvasElement | null = null;
+let bgCacheKey = '';
+let bgCacheImageRef: HTMLImageElement | null = null;
+
+interface CachedTextLayout {
+  lines: string[];
+  lineWidths: number[];
+  maxLineWidth: number;
+  totalWordCount: number;
+}
+
+const textLayoutCache = new Map<string, CachedTextLayout>();
+
+/** Call when a new Urdu font finishes loading so HarfBuzz metrics recompute cleanly. */
+export function clearRendererTextCache(): void {
+  textLayoutCache.clear();
+}
+
+function getCachedUrduLayout(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidthPx: number,
+  fontKey: string
+): CachedTextLayout {
+  const key = `${fontKey}|${Math.round(maxWidthPx)}|${text}`;
+  const hit = textLayoutCache.get(key);
+  if (hit) return hit;
+
+  const lines = wrapUrduLines(ctx, text, maxWidthPx);
+  const lineWidths = lines.map((l) => ctx.measureText(l).width);
+  const maxLineWidth = lineWidths.length > 0 ? Math.max(...lineWidths) : 0;
+  const totalWordCount = lines.reduce(
+    (sum, l) => sum + l.split(/\s+/).filter(Boolean).length,
+    0
+  );
+
+  const entry: CachedTextLayout = { lines, lineWidths, maxLineWidth, totalWordCount };
+  if (textLayoutCache.size > 220) {
+    // Evict oldest half cleanly
+    let count = 0;
+    for (const k of textLayoutCache.keys()) {
+      textLayoutCache.delete(k);
+      if (++count >= 110) break;
+    }
+  }
+  textLayoutCache.set(key, entry);
+  return entry;
 }
 
 function drawRoundedRect(
@@ -113,11 +172,11 @@ function drawDemoVideoScene(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Flowing aurora orbs
-  for (let i = 0; i < 4; i++) {
+  // Flowing aurora orbs (3 lush orbs for smooth 60fps mobile GPU compositing)
+  for (let i = 0; i < 3; i++) {
     const ox = w * (0.5 + 0.38 * Math.sin(time * (0.35 + i * 0.11) + i * 1.9));
     const oy = h * (0.45 + 0.32 * Math.cos(time * (0.28 + i * 0.09) + i * 2.3));
-    const radius = Math.min(w, h) * (0.36 + 0.08 * Math.sin(time * 0.7 + i));
+    const radius = Math.min(w, h) * (0.38 + 0.08 * Math.sin(time * 0.7 + i));
     const orb = ctx.createRadialGradient(ox, oy, 0, ox, oy, radius);
     orb.addColorStop(0, hexToRgba(i % 2 === 0 ? glowA : glowB, 0.24));
     orb.addColorStop(1, 'rgba(0,0,0,0)');
@@ -127,7 +186,7 @@ function drawDemoVideoScene(
 
   // Drifting golden/stardust particles
   ctx.save();
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 26; i++) {
     const seed = (i + 1) * 97.31;
     const px = ((Math.sin(seed) * 0.5 + 0.5) * w + time * (16 + (i % 5) * 9)) % w;
     const py = (((Math.cos(seed * 1.3) * 0.5 + 0.5) * h - time * (12 + (i % 7) * 6)) % h + h) % h;
@@ -144,10 +203,11 @@ function drawDemoVideoScene(
   ctx.save();
   ctx.strokeStyle = hexToRgba(glowA, 0.12);
   ctx.lineWidth = Math.max(1.5, w * 0.0018);
+  const waveStep = Math.max(24, w / 32);
   for (let wIdx = 0; wIdx < 3; wIdx++) {
     ctx.beginPath();
     const baseY = h * (0.62 + wIdx * 0.09);
-    for (let x = 0; x <= w; x += Math.max(18, w / 48)) {
+    for (let x = 0; x <= w; x += waveStep) {
       const y =
         baseY +
         Math.sin((x / w) * Math.PI * 3 + time * (0.9 + wIdx * 0.25) + wIdx) * (h * 0.032);
@@ -564,8 +624,58 @@ export function renderStudioFrame(opts: RenderFrameOptions): RenderFrameResult {
 
   ctx.clearRect(0, 0, width, height);
 
-  // 1. Background
-  drawBackground(ctx, width, height, background, bgImage, bgVideo, time);
+  // 1. Background (use fast GPU offscreen cache for static photos/gradients/patterns during live editing!)
+  const canUseBgCache =
+    !isExport &&
+    typeof document !== 'undefined' &&
+    background.type !== 'video' &&
+    background.type !== 'demo-video' &&
+    !(background.pattern === 'stars' && isPlaying);
+
+  if (canUseBgCache) {
+    const nextBgKey = [
+      width,
+      height,
+      background.type,
+      background.solidColor,
+      background.gradientStart,
+      background.gradientMid || '',
+      background.gradientEnd,
+      background.gradientAngle,
+      background.pattern,
+      background.imageUrl || '',
+      background.imageFit,
+      background.brightness,
+      background.contrast,
+      background.blur,
+      background.overlayColor,
+      background.overlayOpacity,
+      background.vignette,
+      bgImage && bgImage.complete ? `${bgImage.naturalWidth}x${bgImage.naturalHeight}` : '0',
+    ].join('|');
+
+    if (!bgCacheCanvas) {
+      bgCacheCanvas = document.createElement('canvas');
+    }
+    if (
+      bgCacheKey !== nextBgKey ||
+      bgCacheImageRef !== bgImage ||
+      bgCacheCanvas.width !== width ||
+      bgCacheCanvas.height !== height
+    ) {
+      bgCacheCanvas.width = width;
+      bgCacheCanvas.height = height;
+      const cacheCtx = bgCacheCanvas.getContext('2d', { alpha: false });
+      if (cacheCtx) {
+        drawBackground(cacheCtx, width, height, background, bgImage, null, time);
+      }
+      bgCacheKey = nextBgKey;
+      bgCacheImageRef = bgImage;
+    }
+    ctx.drawImage(bgCacheCanvas, 0, 0);
+  } else {
+    drawBackground(ctx, width, height, background, bgImage, bgVideo, time);
+  }
 
   // 2. Editor Grid & Safe Zones (never drawn in export)
   if (!isExport) {
@@ -628,7 +738,8 @@ export function renderStudioFrame(opts: RenderFrameOptions): RenderFrameResult {
     const maxW = Math.max(120 * scaleUnit, width * layer.maxWidth);
 
     ctx.save();
-    ctx.font = `${layer.fontStyle} ${layer.fontWeight} ${fontPx}px "${layer.fontFamily}", "Noto Nastaliq Urdu", serif`;
+    const fontSpec = `${layer.fontStyle} ${layer.fontWeight} ${fontPx}px "${layer.fontFamily}", "Noto Nastaliq Urdu", serif`;
+    ctx.font = fontSpec;
     ctx.direction = layer.direction;
     if ('letterSpacing' in ctx) {
       (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${layer.letterSpacing * scaleUnit}px`;
@@ -637,13 +748,11 @@ export function renderStudioFrame(opts: RenderFrameOptions): RenderFrameResult {
       (ctx as CanvasRenderingContext2D & { wordSpacing: string }).wordSpacing = `${layer.wordSpacing * scaleUnit}px`;
     }
 
-    const rawLines = wrapUrduLines(ctx, layer.text || ' ', maxW);
+    const layoutKey = `${fontSpec}|${layer.direction}|${layer.letterSpacing}|${layer.wordSpacing}`;
+    const cachedLayout = getCachedUrduLayout(ctx, layer.text || ' ', maxW, layoutKey);
+    const rawLines = cachedLayout.lines;
+    const totalWordCount = cachedLayout.totalWordCount;
 
-    // Optional word-pop reveal: keep whole words intact to protect Urdu ligatures
-    const totalWordCount = rawLines.reduce(
-      (sum, l) => sum + l.split(/\s+/).filter(Boolean).length,
-      0
-    );
     const maxVisibleWords =
       anim.visibleWordRatio < 1
         ? Math.max(1, Math.ceil(totalWordCount * anim.visibleWordRatio))
@@ -665,8 +774,7 @@ export function renderStudioFrame(opts: RenderFrameOptions): RenderFrameResult {
       });
     }
 
-    const lineWidths = rawLines.map((l) => ctx.measureText(l).width);
-    const blockW = Math.max(fontPx * 1.4, ...lineWidths);
+    const blockW = Math.max(fontPx * 1.4, cachedLayout.maxLineWidth);
     const lineStep = fontPx * layer.lineHeight;
     // Generous vertical metrics for Nastaliq descenders & nuqtas
     const topPad = fontPx * 0.46;

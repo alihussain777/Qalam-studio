@@ -115,8 +115,15 @@ function patchManifest() {
       xml = xml.replace('</manifest>', `    ${perm}\n</manifest>`);
     }
   }
+  // Force hardware GPU acceleration & large heap on Android WebView for silky 60fps canvas/video rendering
+  if (!xml.includes('android:hardwareAccelerated')) {
+    xml = xml.replace('<application', '<application\n        android:hardwareAccelerated="true"');
+  }
+  if (!xml.includes('android:largeHeap')) {
+    xml = xml.replace('<application', '<application\n        android:largeHeap="true"');
+  }
   fs.writeFileSync(manifestPath, xml, 'utf8');
-  console.log('Patched AndroidManifest.xml with audio/mic permissions');
+  console.log('Patched AndroidManifest.xml with audio/mic permissions + GPU hardwareAccelerated & largeHeap');
 }
 
 function patchGradleReleaseConfig() {

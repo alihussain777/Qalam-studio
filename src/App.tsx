@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
   Film,
@@ -10,15 +10,31 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
-import { ApiKeyGuideModal } from './components/ApiKeyGuideModal';
 import { CanvasStage } from './components/CanvasStage';
-import { ExportModal } from './components/ExportModal';
-import { LeftSidebar, type LeftTab } from './components/LeftSidebar';
+import type { LeftTab } from './components/LeftSidebar';
 import { MobileBottomDock, type MobileTab } from './components/MobileBottomDock';
-import { RightInspector } from './components/RightInspector';
-import { SettingsModal, type SettingsTab } from './components/SettingsModal';
-import { VideoTimeline } from './components/VideoTimeline';
+import type { SettingsTab } from './components/SettingsModal';
 import { BUILTIN_URDU_FONTS, ensureFontLoaded } from './data/fonts';
+
+// Lazy-load desktop-only sidebars & on-demand modals so Android cold-start JS parse is ultra-fast!
+const LeftSidebar = lazy(() =>
+  import('./components/LeftSidebar').then((m) => ({ default: m.LeftSidebar }))
+);
+const RightInspector = lazy(() =>
+  import('./components/RightInspector').then((m) => ({ default: m.RightInspector }))
+);
+const VideoTimeline = lazy(() =>
+  import('./components/VideoTimeline').then((m) => ({ default: m.VideoTimeline }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const ExportModal = lazy(() =>
+  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const ApiKeyGuideModal = lazy(() =>
+  import('./components/ApiKeyGuideModal').then((m) => ({ default: m.ApiKeyGuideModal }))
+);
 import {
   CAPTION_STYLE_PRESETS,
   DEFAULT_BACKGROUND,
@@ -39,7 +55,7 @@ import type {
   TextLayer,
   UrduFont,
 } from './types/studio';
-import { exportImageFile, exportVideoFile, saveExportBlob, type ExportResult } from './utils/exporter';
+import type { ExportResult } from './utils/exporter';
 import { t } from './utils/i18n';
 import {
   deleteSavedCustomFont,
@@ -53,6 +69,28 @@ import {
 const PROJECT_STORAGE_KEY = 'qalam_studio_project_v1';
 const SETTINGS_STORAGE_KEY = 'qalam_studio_settings_v1';
 const FAV_FONTS_KEY = 'qalam_studio_fav_fonts_v1';
+
+/** Fields that belong strictly to an individual caption cue (never synced across all captions). */
+const CAPTION_PER_CUE_ONLY_KEYS = new Set<keyof TextLayer>([
+  'id',
+  'kind',
+  'name',
+  'text',
+  'startTime',
+  'endTime',
+  'visible',
+  'locked',
+]);
+
+function extractCaptionStylePatch(layer: TextLayer): Partial<TextLayer> {
+  const out: Partial<TextLayer> = {};
+  (Object.keys(layer) as (keyof TextLayer)[]).forEach((key) => {
+    if (!CAPTION_PER_CUE_ONLY_KEYS.has(key)) {
+      (out as Record<string, unknown>)[key] = layer[key];
+    }
+  });
+  return out;
+}
 
 interface HistorySnapshot {
   layers: TextLayer[];
@@ -124,6 +162,7 @@ export function App() {
   const [leftTab, setLeftTab] = useState<LeftTab>('fonts');
   const [mobileTab, setMobileTab] = useState<MobileTab | null>(null);
   const [activeCaptionStyleId, setActiveCaptionStyleId] = useState<string>('royal-nastaliq-gold');
+  const [applyCaptionStyleToAll, setApplyCaptionStyleToAll] = useState<boolean>(true);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [showApiGuide, setShowApiGuide] = useState(false);
@@ -204,17 +243,15 @@ export function App() {
     Promise.all([
       ensureFontLoaded('Jameel Noori Nastaleeq'),
       ensureFontLoaded('Mehr Nastaliq Web'),
-      ensureFontLoaded('Gulzar'),
-      ensureFontLoaded('Reem Kufi'),
     ]).then(() => {
       setFontVersion((v) => v + 1);
       setLoadingStatusText(null);
     });
   }, []);
 
-  // Auto-save debounced
+  // Auto-save debounced (paused while playing so JSON serialization never causes a dropped frame on mobile)
   useEffect(() => {
-    if (!settings.autoSave) return;
+    if (!settings.autoSave || isPlaying) return;
     const timer = setTimeout(() => {
       try {
         const payload: StudioProject = {
@@ -230,9 +267,9 @@ export function App() {
       } catch {
         // ignore
       }
-    }, 600);
+    }, 1200);
     return () => clearTimeout(timer);
-  }, [settings.autoSave, projectName, mode, aspect, duration, background, layers]);
+  }, [settings.autoSave, isPlaying, projectName, mode, aspect, duration, background, layers]);
 
   // Image element loader
   useEffect(() => {
@@ -343,9 +380,41 @@ export function App() {
   const handleUpdateLayer = useCallback(
     (id: string, patch: Partial<TextLayer>, recordHistory = false) => {
       if (recordHistory) pushHistory();
-      setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+      setLayers((prev) => {
+        const target = prev.find((l) => l.id === id);
+        if (!target) return prev;
+
+        // When "All Captions" mode is ON, broadcast visual/style/layout/motion edits
+        // to every caption cue simultaneously while keeping text & timing per-cue.
+        if (applyCaptionStyleToAll && target.kind === 'caption') {
+          const sharedPatch: Partial<TextLayer> = {};
+          const localPatch: Partial<TextLayer> = {};
+          let hasShared = false;
+          let hasLocal = false;
+
+          (Object.keys(patch) as (keyof TextLayer)[]).forEach((key) => {
+            if (CAPTION_PER_CUE_ONLY_KEYS.has(key)) {
+              (localPatch as Record<string, unknown>)[key] = patch[key];
+              hasLocal = true;
+            } else {
+              (sharedPatch as Record<string, unknown>)[key] = patch[key];
+              hasShared = true;
+            }
+          });
+
+          if (hasShared) {
+            return prev.map((l) => {
+              if (l.kind !== 'caption') return l;
+              if (l.id === id && hasLocal) return { ...l, ...sharedPatch, ...localPatch };
+              return { ...l, ...sharedPatch };
+            });
+          }
+        }
+
+        return prev.map((l) => (l.id === id ? { ...l, ...patch } : l));
+      });
     },
-    [pushHistory]
+    [pushHistory, applyCaptionStyleToAll]
   );
 
   const handleAddTextLayer = useCallback(
@@ -374,28 +443,7 @@ export function App() {
     const start = Number(Math.min(duration - 0.8, currentTime).toFixed(2));
     const end = Number(Math.min(duration, start + 2.8).toFixed(2));
     const existingCap = layers.find((l) => l.kind === 'caption');
-    const styleCopy: Partial<TextLayer> = existingCap
-      ? {
-          fontFamily: existingCap.fontFamily,
-          fontSize: existingCap.fontSize,
-          lineHeight: existingCap.lineHeight,
-          color: existingCap.color,
-          fillMode: existingCap.fillMode,
-          gradientStart: existingCap.gradientStart,
-          gradientEnd: existingCap.gradientEnd,
-          strokeEnabled: existingCap.strokeEnabled,
-          strokeColor: existingCap.strokeColor,
-          strokeWidth: existingCap.strokeWidth,
-          bgEnabled: existingCap.bgEnabled,
-          bgColor: existingCap.bgColor,
-          bgOpacity: existingCap.bgOpacity,
-          bgRadius: existingCap.bgRadius,
-          y: existingCap.y,
-          entrance: existingCap.entrance,
-          loop: existingCap.loop,
-          karaokeActiveColor: existingCap.karaokeActiveColor,
-        }
-      : {};
+    const styleCopy: Partial<TextLayer> = existingCap ? extractCaptionStylePatch(existingCap) : {};
     const cap = createCaptionLayer('یہاں اپنا اردو کیپشن لکھیں', start, end, styleCopy);
     setLayers((prev) => [...prev, cap]);
     setSelectedLayerId(cap.id);
@@ -554,9 +602,13 @@ export function App() {
         setFontVersion((v) => v + 1);
         setLoadingStatusText(null);
       }
-      notify(`Applied ${preset.name}`);
+      const isBulkCap =
+        selectedLayer?.kind === 'caption' &&
+        applyCaptionStyleToAll &&
+        layers.filter((l) => l.kind === 'caption').length > 1;
+      notify(isBulkCap ? `Applied ${preset.name} to all captions` : `Applied ${preset.name}`);
     },
-    [selectedLayerId, handleUpdateLayer, notify]
+    [selectedLayerId, selectedLayer, applyCaptionStyleToAll, layers, handleUpdateLayer, notify]
   );
 
   // ---------------- Mode & Media Uploads ----------------
@@ -667,13 +719,51 @@ export function App() {
   );
 
   const handleUpdateAllCaptions = useCallback(
-    (patch: Partial<TextLayer>) => {
+    (patch: Partial<TextLayer>, recordHistory = false) => {
+      if (recordHistory) pushHistory();
       setLayers((prev) =>
         prev.map((l) => (l.kind === 'caption' ? { ...l, ...patch } : l))
       );
     },
-    []
+    [pushHistory]
   );
+
+  const handleSelectFontForAllCaptions = useCallback(
+    async (font: UrduFont) => {
+      setLoadingFontId(font.id);
+      setLoadingStatusText(`Loading ${font.name}...`);
+      pushHistory();
+      setLayers((prev) =>
+        prev.map((l) =>
+          l.kind === 'caption'
+            ? { ...l, fontFamily: font.family, lineHeight: font.defaultLineHeight }
+            : l
+        )
+      );
+      await ensureFontLoaded(font.family, 400);
+      setLoadingFontId(null);
+      setLoadingStatusText(null);
+      setFontVersion((v) => v + 1);
+      notify(`Font "${font.name}" applied to all captions`);
+    },
+    [pushHistory, notify]
+  );
+
+  const handleSyncSelectedCaptionStyleToAll = useCallback(async () => {
+    if (!selectedLayer || selectedLayer.kind !== 'caption') return;
+    const totalCaps = layers.filter((l) => l.kind === 'caption').length;
+    if (totalCaps <= 1) return;
+    pushHistory();
+    const stylePatch = extractCaptionStylePatch(selectedLayer);
+    setLayers((prev) =>
+      prev.map((l) => (l.kind === 'caption' ? { ...l, ...stylePatch } : l))
+    );
+    if (selectedLayer.fontFamily) {
+      await ensureFontLoaded(selectedLayer.fontFamily, selectedLayer.fontWeight || 400);
+      setFontVersion((v) => v + 1);
+    }
+    notify(`Style synced to all ${totalCaps} captions`);
+  }, [selectedLayer, layers, pushHistory, notify]);
 
   const handleClearAllCaptions = useCallback(() => {
     pushHistory();
@@ -686,18 +776,13 @@ export function App() {
       if (cues.length === 0) return;
       pushHistory();
 
-      // Inherit active caption style preset so freshly auto-generated Urdu captions look stunning immediately!
+      // Preserve user's customized caption styling if captions exist; otherwise apply active preset
       const activePreset =
         CAPTION_STYLE_PRESETS.find((p) => p.id === activeCaptionStyleId) ??
         CAPTION_STYLE_PRESETS[0];
       const existingCap = layers.find((l) => l.kind === 'caption');
       const styleBase: Partial<TextLayer> = existingCap
-        ? {
-            ...activePreset.patch,
-            y: existingCap.y,
-            x: existingCap.x,
-            fontSize: existingCap.fontSize,
-          }
+        ? extractCaptionStylePatch(existingCap)
         : activePreset.patch;
 
       const created = cues.map((c, idx) =>
@@ -725,8 +810,9 @@ export function App() {
           setBackground((b) => ({ ...b, type: 'demo-video' }));
         }
       }
-      if (activePreset.patch.fontFamily) {
-        ensureFontLoaded(activePreset.patch.fontFamily, activePreset.patch.fontWeight || 400).then(
+      const targetFontFamily = styleBase.fontFamily || activePreset.patch.fontFamily;
+      if (targetFontFamily) {
+        ensureFontLoaded(targetFontFamily, styleBase.fontWeight || activePreset.patch.fontWeight || 400).then(
           () => setFontVersion((v) => v + 1)
         );
       }
@@ -766,6 +852,7 @@ export function App() {
     const content = exportSRT(caps);
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const filename = `${projectName.replace(/\s+/g, '-')}-urdu-captions.srt`;
+    const { saveExportBlob } = await import('./utils/exporter');
     const saved = await saveExportBlob(blob, filename);
     notify(`Saved .SRT to ${saved.savedLocationLabel}`);
   }, [layers, projectName, notify]);
@@ -796,6 +883,7 @@ export function App() {
     setExportProgress(10);
     setExportStage('Preparing Urdu fonts');
     try {
+      const { exportImageFile } = await import('./utils/exporter');
       const result = await exportImageFile({
         aspect,
         mode,
@@ -830,6 +918,7 @@ export function App() {
     setExportStage('Initializing video encoder');
 
     try {
+      const { exportVideoFile } = await import('./utils/exporter');
       const result = await exportVideoFile({
         aspect,
         mode,
@@ -1091,63 +1180,71 @@ export function App() {
 
       {/* ===================== ADAPTIVE WORKSPACE (DESKTOP 3-COL / ANDROID MOBILE STACK) ===================== */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-        {/* Desktop Left Sidebar */}
-        <div className="hidden h-full lg:flex">
-          <LeftSidebar
-            activeTab={leftTab}
-            onChangeTab={setLeftTab}
-            mode={mode}
-            aspect={aspect}
-            duration={duration}
-            currentTime={currentTime}
-            background={background}
-            layers={layers}
-            selectedLayer={selectedLayer}
-            fonts={allFonts}
-            favoriteFonts={favoriteFonts}
-            loadingFontId={loadingFontId}
-            settings={settings}
-            activeCaptionStyleId={activeCaptionStyleId}
-            onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
-            onSelectFont={handleSelectFont}
-            onToggleFavoriteFont={handleToggleFavoriteFont}
-            onUploadCustomFont={handleUploadCustomFont}
-            onApplyPreset={handleApplyPreset}
-            onChangeAspect={(next) => {
-              pushHistory();
-              setAspect(next);
-            }}
-            onUpdateBackground={(patch) => setBackground((b) => ({ ...b, ...patch }))}
-            onUploadImage={handleUploadImage}
-            onUploadVideo={handleUploadVideo}
-            onAddTextLayer={handleAddTextLayer}
-            onReplaceSelectedText={(txt) => {
-              if (selectedLayer) handleUpdateLayer(selectedLayer.id, { text: txt }, true);
-              else handleAddTextLayer(txt);
-            }}
-            onAddCaptionAtPlayhead={handleAddCaptionAtPlayhead}
-            onAddGeneratedCues={handleAddGeneratedCues}
-            onApplyCaptionStylePreset={handleApplyCaptionStylePreset}
-            onUpdateAllCaptions={handleUpdateAllCaptions}
-            onClearAllCaptions={handleClearAllCaptions}
-            onSelectLayer={setSelectedLayerId}
-            onSeek={handleSeek}
-            onSetPlaying={setIsPlaying}
-            onUpdateLayer={handleUpdateLayer}
-            onDeleteLayer={handleDeleteLayer}
-            onDuplicateLayer={handleDuplicateLayer}
-            onMoveLayerOrder={handleMoveLayerOrder}
-            onImportSrt={handleImportSrt}
-            onExportSrt={handleExportSrt}
-            onUpdateDuration={setDuration}
-            onOpenApiGuide={() => setShowApiGuide(true)}
-            onOpenAiSettings={() => {
-              setSettingsTab('ai');
-              setShowSettings(true);
-            }}
-            onNotify={notify}
-          />
-        </div>
+        {/* Desktop Left Sidebar — NOT mounted or downloaded on mobile phones! */}
+        {!isMobile && (
+          <div className="flex h-full">
+            <Suspense fallback={null}>
+              <LeftSidebar
+                activeTab={leftTab}
+                onChangeTab={setLeftTab}
+                mode={mode}
+                aspect={aspect}
+                duration={duration}
+                currentTime={currentTime}
+                background={background}
+                layers={layers}
+                selectedLayer={selectedLayer}
+                fonts={allFonts}
+                favoriteFonts={favoriteFonts}
+                loadingFontId={loadingFontId}
+                settings={settings}
+                activeCaptionStyleId={activeCaptionStyleId}
+                applyCaptionStyleToAll={applyCaptionStyleToAll}
+                onToggleApplyCaptionStyleToAll={setApplyCaptionStyleToAll}
+                onSyncSelectedCaptionStyleToAll={handleSyncSelectedCaptionStyleToAll}
+                onSelectFontForAllCaptions={handleSelectFontForAllCaptions}
+                onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
+                onSelectFont={handleSelectFont}
+                onToggleFavoriteFont={handleToggleFavoriteFont}
+                onUploadCustomFont={handleUploadCustomFont}
+                onApplyPreset={handleApplyPreset}
+                onChangeAspect={(next) => {
+                  pushHistory();
+                  setAspect(next);
+                }}
+                onUpdateBackground={(patch) => setBackground((b) => ({ ...b, ...patch }))}
+                onUploadImage={handleUploadImage}
+                onUploadVideo={handleUploadVideo}
+                onAddTextLayer={handleAddTextLayer}
+                onReplaceSelectedText={(txt) => {
+                  if (selectedLayer) handleUpdateLayer(selectedLayer.id, { text: txt }, true);
+                  else handleAddTextLayer(txt);
+                }}
+                onAddCaptionAtPlayhead={handleAddCaptionAtPlayhead}
+                onAddGeneratedCues={handleAddGeneratedCues}
+                onApplyCaptionStylePreset={handleApplyCaptionStylePreset}
+                onUpdateAllCaptions={handleUpdateAllCaptions}
+                onClearAllCaptions={handleClearAllCaptions}
+                onSelectLayer={setSelectedLayerId}
+                onSeek={handleSeek}
+                onSetPlaying={setIsPlaying}
+                onUpdateLayer={handleUpdateLayer}
+                onDeleteLayer={handleDeleteLayer}
+                onDuplicateLayer={handleDuplicateLayer}
+                onMoveLayerOrder={handleMoveLayerOrder}
+                onImportSrt={handleImportSrt}
+                onExportSrt={handleExportSrt}
+                onUpdateDuration={setDuration}
+                onOpenApiGuide={() => setShowApiGuide(true)}
+                onOpenAiSettings={() => {
+                  setSettingsTab('ai');
+                  setShowSettings(true);
+                }}
+                onNotify={notify}
+              />
+            </Suspense>
+          </div>
+        )}
 
         {/* Center Stage + Desktop Video Timeline */}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -1192,8 +1289,8 @@ export function App() {
           />
 
           {/* Full Multi-Track Timeline on Desktop in Video Mode */}
-          {mode === 'video' && (
-            <div className="hidden lg:block">
+          {!isMobile && mode === 'video' && (
+            <Suspense fallback={null}>
               <VideoTimeline
                 currentTime={currentTime}
                 duration={duration}
@@ -1211,136 +1308,156 @@ export function App() {
                 onAddCaptionAtPlayhead={handleAddCaptionAtPlayhead}
                 onAddTextAtPlayhead={() => handleAddTextLayer()}
               />
-            </div>
+            </Suspense>
           )}
         </main>
 
-        {/* Desktop Right Inspector */}
-        <div className="hidden h-full lg:flex">
-          <RightInspector
+        {/* Desktop Right Inspector — NOT mounted on mobile! */}
+        {!isMobile && (
+          <div className="flex h-full">
+            <Suspense fallback={null}>
+              <RightInspector
+                mode={mode}
+                duration={duration}
+                currentTime={currentTime}
+                layer={selectedLayer}
+                captionCount={captionCount}
+                applyCaptionStyleToAll={applyCaptionStyleToAll}
+                onToggleApplyCaptionStyleToAll={setApplyCaptionStyleToAll}
+                onSyncSelectedCaptionStyleToAll={handleSyncSelectedCaptionStyleToAll}
+                fonts={allFonts}
+                settings={settings}
+                textareaRef={desktopTextareaRef}
+                onUpdateLayer={handleUpdateLayer}
+                onSelectFont={handleSelectFont}
+                onReplayAnim={handleReplayAnim}
+                onAddTextLayer={() => handleAddTextLayer()}
+                onOpenFontsTab={() => setLeftTab('fonts')}
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {/* Native Android Mobile Bottom Sheet + Dock (< 1024px) — ONLY mounted on mobile! */}
+        {isMobile && (
+          <MobileBottomDock
+            activeTab={mobileTab}
+            onChangeTab={setMobileTab}
             mode={mode}
+            aspect={aspect}
             duration={duration}
             currentTime={currentTime}
-            layer={selectedLayer}
+            isPlaying={isPlaying}
+            background={background}
+            layers={layers}
+            selectedLayer={selectedLayer}
             fonts={allFonts}
+            favoriteFonts={favoriteFonts}
+            loadingFontId={loadingFontId}
             settings={settings}
-            textareaRef={desktopTextareaRef}
-            onUpdateLayer={handleUpdateLayer}
+            activeCaptionStyleId={activeCaptionStyleId}
+            applyCaptionStyleToAll={applyCaptionStyleToAll}
+            onToggleApplyCaptionStyleToAll={setApplyCaptionStyleToAll}
+            onSyncSelectedCaptionStyleToAll={handleSyncSelectedCaptionStyleToAll}
+            onSelectFontForAllCaptions={handleSelectFontForAllCaptions}
+            textareaRef={mobileTextareaRef}
+            onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
             onSelectFont={handleSelectFont}
+            onToggleFavoriteFont={handleToggleFavoriteFont}
+            onUploadCustomFont={handleUploadCustomFont}
+            onApplyPreset={handleApplyPreset}
+            onChangeAspect={(next) => {
+              pushHistory();
+              setAspect(next);
+            }}
+            onUpdateBackground={(patch) => setBackground((b) => ({ ...b, ...patch }))}
+            onUploadImage={handleUploadImage}
+            onUploadVideo={handleUploadVideo}
+            onAddTextLayer={handleAddTextLayer}
+            onAddCaptionAtPlayhead={handleAddCaptionAtPlayhead}
+            onAddGeneratedCues={handleAddGeneratedCues}
+            onApplyCaptionStylePreset={handleApplyCaptionStylePreset}
+            onUpdateAllCaptions={handleUpdateAllCaptions}
+            onClearAllCaptions={handleClearAllCaptions}
+            onSelectLayer={setSelectedLayerId}
+            onSeek={handleSeek}
+            onSetPlaying={setIsPlaying}
+            onTogglePlay={() => setIsPlaying((p) => !p)}
             onReplayAnim={handleReplayAnim}
-            onAddTextLayer={() => handleAddTextLayer()}
-            onOpenFontsTab={() => setLeftTab('fonts')}
+            onUpdateLayer={handleUpdateLayer}
+            onDeleteLayer={handleDeleteLayer}
+            onDuplicateLayer={handleDuplicateLayer}
+            onMoveLayerOrder={handleMoveLayerOrder}
+            onImportSrt={handleImportSrt}
+            onExportSrt={handleExportSrt}
+            onUpdateDuration={setDuration}
+            onOpenApiGuide={() => setShowApiGuide(true)}
+            onOpenAiSettings={() => {
+              setSettingsTab('ai');
+              setShowSettings(true);
+            }}
+            onNotify={notify}
           />
-        </div>
-
-        {/* Native Android Mobile Bottom Sheet + Dock (< 1024px) */}
-        <MobileBottomDock
-          activeTab={mobileTab}
-          onChangeTab={setMobileTab}
-          mode={mode}
-          aspect={aspect}
-          duration={duration}
-          currentTime={currentTime}
-          isPlaying={isPlaying}
-          background={background}
-          layers={layers}
-          selectedLayer={selectedLayer}
-          fonts={allFonts}
-          favoriteFonts={favoriteFonts}
-          loadingFontId={loadingFontId}
-          settings={settings}
-          activeCaptionStyleId={activeCaptionStyleId}
-          textareaRef={mobileTextareaRef}
-          onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
-          onSelectFont={handleSelectFont}
-          onToggleFavoriteFont={handleToggleFavoriteFont}
-          onUploadCustomFont={handleUploadCustomFont}
-          onApplyPreset={handleApplyPreset}
-          onChangeAspect={(next) => {
-            pushHistory();
-            setAspect(next);
-          }}
-          onUpdateBackground={(patch) => setBackground((b) => ({ ...b, ...patch }))}
-          onUploadImage={handleUploadImage}
-          onUploadVideo={handleUploadVideo}
-          onAddTextLayer={handleAddTextLayer}
-          onAddCaptionAtPlayhead={handleAddCaptionAtPlayhead}
-          onAddGeneratedCues={handleAddGeneratedCues}
-          onApplyCaptionStylePreset={handleApplyCaptionStylePreset}
-          onUpdateAllCaptions={handleUpdateAllCaptions}
-          onClearAllCaptions={handleClearAllCaptions}
-          onSelectLayer={setSelectedLayerId}
-          onSeek={handleSeek}
-          onSetPlaying={setIsPlaying}
-          onTogglePlay={() => setIsPlaying((p) => !p)}
-          onReplayAnim={handleReplayAnim}
-          onUpdateLayer={handleUpdateLayer}
-          onDeleteLayer={handleDeleteLayer}
-          onDuplicateLayer={handleDuplicateLayer}
-          onMoveLayerOrder={handleMoveLayerOrder}
-          onImportSrt={handleImportSrt}
-          onExportSrt={handleExportSrt}
-          onUpdateDuration={setDuration}
-          onOpenApiGuide={() => setShowApiGuide(true)}
-          onOpenAiSettings={() => {
-            setSettingsTab('ai');
-            setShowSettings(true);
-          }}
-          onNotify={notify}
-        />
+        )}
       </div>
 
-      {/* ===================== MODALS & MINIMAL TOAST ===================== */}
+      {/* ===================== LAZY MODALS & MINIMAL TOAST ===================== */}
       {showApiGuide && (
-        <ApiKeyGuideModal
-          defaultProvider={settings.aiProvider || 'gemini'}
-          onOpenAiSettings={(prov) => {
-            setSettings((s) => ({ ...s, aiProvider: prov }));
-            setShowApiGuide(false);
-            setSettingsTab('ai');
-            setShowSettings(true);
-          }}
-          onClose={() => setShowApiGuide(false)}
-        />
+        <Suspense fallback={null}>
+          <ApiKeyGuideModal
+            defaultProvider={settings.aiProvider || 'gemini'}
+            onOpenAiSettings={(prov) => {
+              setSettings((s) => ({ ...s, aiProvider: prov }));
+              setShowApiGuide(false);
+              setSettingsTab('ai');
+              setShowSettings(true);
+            }}
+            onClose={() => setShowApiGuide(false)}
+          />
+        </Suspense>
       )}
 
       {showSettings && (
-        <SettingsModal
-          settings={settings}
-          fonts={allFonts}
-          customFonts={customFonts}
-          initialTab={settingsTab}
-          onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
-          onUploadCustomFont={handleUploadCustomFont}
-          onDeleteCustomFont={handleDeleteCustomFont}
-          onResetSavedProject={handleResetProject}
-          onClose={() => setShowSettings(false)}
-        />
+        <Suspense fallback={null}>
+          <SettingsModal
+            settings={settings}
+            fonts={allFonts}
+            customFonts={customFonts}
+            initialTab={settingsTab}
+            onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
+            onUploadCustomFont={handleUploadCustomFont}
+            onDeleteCustomFont={handleDeleteCustomFont}
+            onResetSavedProject={handleResetProject}
+            onClose={() => setShowSettings(false)}
+          />
+        </Suspense>
       )}
 
       {showExport && (
-        <ExportModal
-          mode={mode}
-          aspect={aspect}
-          duration={duration}
-          captionCount={captionCount}
-          settings={settings}
-          isExporting={isExporting}
-          exportProgress={exportProgress}
-          exportStage={exportStage}
-          exportKind={exportKind}
-          completedResult={completedExport}
-          onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
-          onExportImage={handleExportImage}
-          onExportVideo={handleExportVideo}
-          onExportSrt={handleExportSrt}
-          onCancelExport={() => exportAbortRef.current?.abort()}
-          onResetResult={() => setCompletedExport(null)}
-          onClose={() => {
-            setCompletedExport(null);
-            setShowExport(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ExportModal
+            mode={mode}
+            aspect={aspect}
+            duration={duration}
+            captionCount={captionCount}
+            settings={settings}
+            isExporting={isExporting}
+            exportProgress={exportProgress}
+            exportStage={exportStage}
+            exportKind={exportKind}
+            completedResult={completedExport}
+            onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
+            onExportImage={handleExportImage}
+            onExportVideo={handleExportVideo}
+            onExportSrt={handleExportSrt}
+            onCancelExport={() => exportAbortRef.current?.abort()}
+            onResetResult={() => setCompletedExport(null)}
+            onClose={() => {
+              setCompletedExport(null);
+              setShowExport(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {toast && (

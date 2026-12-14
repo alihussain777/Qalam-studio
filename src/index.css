@@ -339,6 +339,18 @@ body {
   touch-action: manipulation;
 }
 
+/* Mobile GPU virtualization for 50+ Urdu font & preset grids: skips off-screen HarfBuzz layout/paint */
+.qalam-virtual-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+  contain: layout style paint;
+}
+
+canvas {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
 /* Safe-area utility for modern Android gesture bar */
 .pb-safe {
   padding-bottom: max(0.35rem, env(safe-area-inset-bottom));

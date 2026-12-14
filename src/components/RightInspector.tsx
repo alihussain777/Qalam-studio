@@ -33,6 +33,10 @@ interface RightInspectorProps {
   duration: number;
   currentTime: number;
   layer: TextLayer | null;
+  captionCount: number;
+  applyCaptionStyleToAll: boolean;
+  onToggleApplyCaptionStyleToAll: (val: boolean) => void;
+  onSyncSelectedCaptionStyleToAll: () => void;
   fonts: UrduFont[];
   settings: AppSettings;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -98,6 +102,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   duration,
   currentTime,
   layer,
+  captionCount,
+  applyCaptionStyleToAll,
+  onToggleApplyCaptionStyleToAll,
+  onSyncSelectedCaptionStyleToAll,
   fonts,
   settings,
   textareaRef,
@@ -342,6 +350,63 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           />
         )}
       </div>
+
+      {/* Caption Style Scope Bar (All Captions vs This Only) */}
+      {layer.kind === 'caption' && captionCount > 1 && (
+        <div
+          className="flex items-center justify-between gap-1.5 border-b px-3 py-1.5"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div
+            className="flex rounded-full p-0.5"
+            style={{ backgroundColor: 'var(--bg-panel)' }}
+          >
+            <button
+              type="button"
+              onClick={() => onToggleApplyCaptionStyleToAll(true)}
+              className="rounded-full px-2 py-0.5 text-[10px] font-bold transition"
+              style={{
+                backgroundColor: applyCaptionStyleToAll ? 'var(--accent)' : 'transparent',
+                color: applyCaptionStyleToAll ? 'var(--accent-ink)' : 'var(--text-secondary)',
+              }}
+            >
+              All Captions ({captionCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleApplyCaptionStyleToAll(false)}
+              className="rounded-full px-2 py-0.5 text-[10px] font-semibold transition"
+              style={{
+                backgroundColor: !applyCaptionStyleToAll ? 'var(--accent)' : 'transparent',
+                color: !applyCaptionStyleToAll ? 'var(--accent-ink)' : 'var(--text-secondary)',
+              }}
+            >
+              This Only
+            </button>
+          </div>
+          {applyCaptionStyleToAll ? (
+            <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Synced
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onSyncSelectedCaptionStyleToAll}
+              className="rounded-full px-2 py-0.5 text-[10px] font-bold transition hover:brightness-110"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent-strong)',
+              }}
+            >
+              Copy to All
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Inspector Tabs */}
       <div

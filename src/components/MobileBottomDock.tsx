@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -60,8 +60,12 @@ import {
   formatClock,
   type ParsedSrtCue,
 } from '../utils/urduTools';
-import { AutoCaptionsStudio } from './AutoCaptionsStudio';
-import { UrduKeyboard } from './UrduKeyboard';
+const AutoCaptionsStudio = lazy(() =>
+  import('./AutoCaptionsStudio').then((m) => ({ default: m.AutoCaptionsStudio }))
+);
+const UrduKeyboard = lazy(() =>
+  import('./UrduKeyboard').then((m) => ({ default: m.UrduKeyboard }))
+);
 
 export type MobileTab = 'text' | 'fonts' | 'style' | 'animate' | 'captions' | 'canvas';
 
@@ -81,6 +85,10 @@ interface MobileBottomDockProps {
   loadingFontId: string | null;
   settings: AppSettings;
   activeCaptionStyleId: string;
+  applyCaptionStyleToAll: boolean;
+  onToggleApplyCaptionStyleToAll: (val: boolean) => void;
+  onSyncSelectedCaptionStyleToAll: () => void;
+  onSelectFontForAllCaptions: (font: UrduFont) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onSelectFont: (font: UrduFont) => void;
@@ -95,7 +103,7 @@ interface MobileBottomDockProps {
   onAddCaptionAtPlayhead: () => void;
   onAddGeneratedCues: (cues: ParsedSrtCue[], replaceExisting: boolean) => void;
   onApplyCaptionStylePreset: (preset: CaptionStylePreset) => void;
-  onUpdateAllCaptions: (patch: Partial<TextLayer>) => void;
+  onUpdateAllCaptions: (patch: Partial<TextLayer>, recordHistory?: boolean) => void;
   onClearAllCaptions: () => void;
   onSelectLayer: (id: string) => void;
   onSeek: (time: number) => void;
@@ -172,7 +180,7 @@ const FONT_CATS: { id: FontCategory | 'favorites'; label: string }[] = [
   { id: 'custom', label: 'Custom' },
 ];
 
-export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
+export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
   activeTab,
   onChangeTab,
   mode,
@@ -188,6 +196,10 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   loadingFontId,
   settings,
   activeCaptionStyleId,
+  applyCaptionStyleToAll,
+  onToggleApplyCaptionStyleToAll,
+  onSyncSelectedCaptionStyleToAll,
+  onSelectFontForAllCaptions,
   textareaRef,
   onUpdateSettings,
   onSelectFont,
@@ -472,6 +484,69 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
             </button>
           </div>
 
+          {/* Sticky All-Captions vs This-Cue Scope Bar when editing a caption */}
+          {selectedLayer?.kind === 'caption' &&
+            captionLayers.length > 1 &&
+            (activeTab === 'style' ||
+              activeTab === 'fonts' ||
+              activeTab === 'animate' ||
+              activeTab === 'text') && (
+              <div
+                className="flex items-center justify-between gap-2 px-3.5 py-1.5"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div
+                  className="flex rounded-full p-0.5"
+                  style={{ backgroundColor: 'var(--bg-panel)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onToggleApplyCaptionStyleToAll(true)}
+                    className="h-6.5 rounded-full px-2.5 text-[11px] font-bold transition"
+                    style={{
+                      backgroundColor: applyCaptionStyleToAll ? 'var(--accent)' : 'transparent',
+                      color: applyCaptionStyleToAll ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    All Captions ({captionLayers.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleApplyCaptionStyleToAll(false)}
+                    className="h-6.5 rounded-full px-2.5 text-[11px] font-semibold transition"
+                    style={{
+                      backgroundColor: !applyCaptionStyleToAll ? 'var(--accent)' : 'transparent',
+                      color: !applyCaptionStyleToAll ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    This Only
+                  </button>
+                </div>
+
+                {applyCaptionStyleToAll ? (
+                  <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Style synced
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onSyncSelectedCaptionStyleToAll}
+                    className="h-6.5 rounded-full px-2.5 text-[10px] font-bold transition active:scale-95"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent-strong)',
+                    }}
+                  >
+                    Copy to All
+                  </button>
+                )}
+              </div>
+            )}
+
           {/* Scrollable Sheet Content */}
           <div className="flex-1 overflow-y-auto px-3.5 pb-3.5">
             {/* ================ TAB 1: TEXT ================ */}
@@ -588,12 +663,14 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
                     />
 
                     {showKeyboard && (
-                      <UrduKeyboard
-                        fontFamily={selectedLayer.fontFamily}
-                        onInsert={handleInsertText}
-                        onBackspace={handleBackspace}
-                        onClose={() => setShowKeyboard(false)}
-                      />
+                      <Suspense fallback={null}>
+                        <UrduKeyboard
+                          fontFamily={selectedLayer.fontFamily}
+                          onInsert={handleInsertText}
+                          onBackspace={handleBackspace}
+                          onClose={() => setShowKeyboard(false)}
+                        />
+                      </Suspense>
                     )}
 
                     {showQuotes && (
@@ -769,7 +846,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
                       <div
                         key={font.id}
                         onClick={() => onSelectFont(font)}
-                        className="relative cursor-pointer rounded-2xl p-2.5 transition active:scale-[0.98]"
+                        className="qalam-virtual-card relative cursor-pointer rounded-2xl p-2.5 transition active:scale-[0.98]"
                         style={{
                           backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
                           boxShadow: isSelected ? 'inset 0 0 0 1.5px var(--accent)' : 'none',
@@ -858,7 +935,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
                         key={preset.id}
                         type="button"
                         onClick={() => onApplyPreset(preset)}
-                        className="overflow-hidden rounded-2xl text-center transition active:scale-95"
+                        className="qalam-virtual-card overflow-hidden rounded-2xl text-center transition active:scale-95"
                         style={{ backgroundColor: 'var(--bg-surface)' }}
                       >
                         <div
@@ -1133,14 +1210,37 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
                     />
                     {selectedLayer.bgEnabled && (
                       <>
-                        <div className="flex items-center justify-between text-xs">
-                          <span style={{ color: 'var(--text-secondary)' }}>Box Color</span>
-                          <input
-                            type="color"
-                            value={selectedLayer.bgColor}
-                            onChange={(e) => update({ bgColor: e.target.value }, true)}
-                            className="h-7 w-10 bg-transparent"
-                          />
+                        <div className="space-y-1.5">
+                          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                            Box Color
+                          </div>
+                          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                            <input
+                              type="color"
+                              value={selectedLayer.bgColor}
+                              onChange={(e) => update({ bgColor: e.target.value }, true)}
+                              className="h-8 w-8 shrink-0 cursor-pointer rounded-full border-0 bg-transparent"
+                            />
+                            {[
+                              '#000000',
+                              '#0f172a',
+                              '#1e1b4b',
+                              '#7f1d1d',
+                              '#064e3b',
+                              '#78350f',
+                              '#eab308',
+                              '#e11d48',
+                              '#ffffff',
+                            ].map((sw) => (
+                              <button
+                                key={sw}
+                                type="button"
+                                onClick={() => update({ bgColor: sw }, true)}
+                                className="h-7 w-7 shrink-0 rounded-full border border-white/20 transition active:scale-90"
+                                style={{ backgroundColor: sw }}
+                              />
+                            ))}
+                          </div>
                         </div>
                         <MobileSlider
                           label="Opacity"
@@ -1338,32 +1438,50 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
 
             {/* ================ TAB 5: AUTO URDU CAPTIONS & 12 STYLES STUDIO ================ */}
             {activeTab === 'captions' && (
-              <AutoCaptionsStudio
-                background={background}
-                duration={duration}
-                currentTime={currentTime}
-                captionLayers={captionLayers}
-                selectedLayerId={selectedLayer?.id ?? null}
-                settings={settings}
-                activeCaptionStyleId={activeCaptionStyleId}
-                onUpdateSettings={onUpdateSettings}
-                onSelectLayer={onSelectLayer}
-                onSeek={onSeek}
-                onSetPlaying={onSetPlaying}
-                onAddCaptionAtPlayhead={onAddCaptionAtPlayhead}
-                onAddGeneratedCues={onAddGeneratedCues}
-                onApplyCaptionStylePreset={onApplyCaptionStylePreset}
-                onUpdateAllCaptions={onUpdateAllCaptions}
-                onUpdateLayer={onUpdateLayer}
-                onDeleteLayer={onDeleteLayer}
-                onClearAllCaptions={onClearAllCaptions}
-                onImportSrt={onImportSrt}
-                onExportSrt={onExportSrt}
-                onUploadVideo={onUploadVideo}
-                onOpenApiGuide={onOpenApiGuide}
-                onOpenAiSettings={onOpenAiSettings}
-                onNotify={onNotify}
-              />
+              <Suspense
+                fallback={
+                  <div className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Loading Auto Captions...
+                  </div>
+                }
+              >
+                <AutoCaptionsStudio
+                  background={background}
+                  duration={duration}
+                  currentTime={currentTime}
+                  captionLayers={captionLayers}
+                  selectedLayerId={selectedLayer?.id ?? null}
+                  fonts={fonts}
+                  settings={settings}
+                  activeCaptionStyleId={activeCaptionStyleId}
+                  onUpdateSettings={onUpdateSettings}
+                  onSelectLayer={onSelectLayer}
+                  onSeek={onSeek}
+                  onSetPlaying={onSetPlaying}
+                  onAddCaptionAtPlayhead={onAddCaptionAtPlayhead}
+                  onAddGeneratedCues={onAddGeneratedCues}
+                  onApplyCaptionStylePreset={onApplyCaptionStylePreset}
+                  onUpdateAllCaptions={onUpdateAllCaptions}
+                  onSelectFontForAllCaptions={onSelectFontForAllCaptions}
+                  onUpdateLayer={onUpdateLayer}
+                  onDeleteLayer={onDeleteLayer}
+                  onClearAllCaptions={onClearAllCaptions}
+                  onImportSrt={onImportSrt}
+                  onExportSrt={onExportSrt}
+                  onUploadVideo={onUploadVideo}
+                  onOpenApiGuide={onOpenApiGuide}
+                  onOpenAiSettings={onOpenAiSettings}
+                  onOpenMoreEffects={() => {
+                    onToggleApplyCaptionStyleToAll(true);
+                    if (captionLayers[0] && selectedLayer?.kind !== 'caption') {
+                      onSelectLayer(captionLayers[0].id);
+                    }
+                    setStyleSub('box');
+                    onChangeTab('style');
+                  }}
+                  onNotify={onNotify}
+                />
+              </Suspense>
             )}
 
             {/* ================ TAB 6: MEDIA, CANVAS, FILTERS & LAYERS ================ */}
@@ -1635,7 +1753,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
       </nav>
     </div>
   );
-};
+});
 
 function MobileSlider({
   label,

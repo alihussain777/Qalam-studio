@@ -59,6 +59,10 @@ interface LeftSidebarProps {
   loadingFontId: string | null;
   settings: AppSettings;
   activeCaptionStyleId: string;
+  applyCaptionStyleToAll: boolean;
+  onToggleApplyCaptionStyleToAll: (val: boolean) => void;
+  onSyncSelectedCaptionStyleToAll: () => void;
+  onSelectFontForAllCaptions: (font: UrduFont) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onSelectFont: (font: UrduFont) => void;
   onToggleFavoriteFont: (fontId: string) => void;
@@ -73,7 +77,7 @@ interface LeftSidebarProps {
   onAddCaptionAtPlayhead: () => void;
   onAddGeneratedCues: (cues: ParsedSrtCue[], replaceExisting: boolean) => void;
   onApplyCaptionStylePreset: (preset: CaptionStylePreset) => void;
-  onUpdateAllCaptions: (patch: Partial<TextLayer>) => void;
+  onUpdateAllCaptions: (patch: Partial<TextLayer>, recordHistory?: boolean) => void;
   onClearAllCaptions: () => void;
   onSelectLayer: (id: string) => void;
   onSeek: (time: number) => void;
@@ -115,6 +119,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   loadingFontId,
   settings,
   activeCaptionStyleId,
+  applyCaptionStyleToAll,
+  onToggleApplyCaptionStyleToAll,
+  onSyncSelectedCaptionStyleToAll,
+  onSelectFontForAllCaptions,
   onUpdateSettings,
   onSelectFont,
   onToggleFavoriteFont,
@@ -341,6 +349,34 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   );
                 })}
               </div>
+
+              {selectedLayer?.kind === 'caption' && captionLayers.length > 1 && (
+                <div className="flex items-center justify-between gap-1 pt-0.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => onToggleApplyCaptionStyleToAll(!applyCaptionStyleToAll)}
+                    className="rounded-full px-2 py-0.5 font-bold transition"
+                    style={{
+                      backgroundColor: applyCaptionStyleToAll ? 'var(--accent-soft)' : 'var(--bg-input)',
+                      color: applyCaptionStyleToAll ? 'var(--accent-strong)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {applyCaptionStyleToAll
+                      ? `Applying to all ${captionLayers.length} captions`
+                      : 'Applying to this cue only'}
+                  </button>
+                  {!applyCaptionStyleToAll && (
+                    <button
+                      type="button"
+                      onClick={onSyncSelectedCaptionStyleToAll}
+                      className="font-bold hover:underline"
+                      style={{ color: 'var(--accent-strong)' }}
+                    >
+                      Sync All
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Scrollable Font Cards */}
@@ -434,11 +470,38 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         {/* ======================== STYLES PRESETS TAB ======================== */}
         {activeTab === 'styles' && (
           <div className="flex h-full flex-col">
-            <div className="border-b p-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="space-y-1.5 border-b p-3" style={{ borderColor: 'var(--border-subtle)' }}>
               <h2 className="text-sm font-bold">Stylish Urdu Presets</h2>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 1-click calligraphy, neon, 3D poster & Reels caption styles
               </p>
+              {selectedLayer?.kind === 'caption' && captionLayers.length > 1 && (
+                <div className="flex items-center justify-between gap-1 pt-0.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => onToggleApplyCaptionStyleToAll(!applyCaptionStyleToAll)}
+                    className="rounded-full px-2 py-0.5 font-bold transition"
+                    style={{
+                      backgroundColor: applyCaptionStyleToAll ? 'var(--accent-soft)' : 'var(--bg-input)',
+                      color: applyCaptionStyleToAll ? 'var(--accent-strong)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {applyCaptionStyleToAll
+                      ? `Applies to all ${captionLayers.length} captions`
+                      : 'Applies to this cue only'}
+                  </button>
+                  {!applyCaptionStyleToAll && (
+                    <button
+                      type="button"
+                      onClick={onSyncSelectedCaptionStyleToAll}
+                      className="font-bold hover:underline"
+                      style={{ color: 'var(--accent-strong)' }}
+                    >
+                      Sync All
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="grid flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-3">
               {STYLE_PRESETS.map((preset) => (
@@ -763,6 +826,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               currentTime={currentTime}
               captionLayers={captionLayers}
               selectedLayerId={selectedLayer?.id ?? null}
+              fonts={fonts}
               settings={settings}
               activeCaptionStyleId={activeCaptionStyleId}
               onUpdateSettings={onUpdateSettings}
@@ -773,6 +837,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               onAddGeneratedCues={onAddGeneratedCues}
               onApplyCaptionStylePreset={onApplyCaptionStylePreset}
               onUpdateAllCaptions={onUpdateAllCaptions}
+              onSelectFontForAllCaptions={onSelectFontForAllCaptions}
               onUpdateLayer={onUpdateLayer}
               onDeleteLayer={onDeleteLayer}
               onClearAllCaptions={onClearAllCaptions}
