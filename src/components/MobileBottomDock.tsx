@@ -7,6 +7,8 @@ import {
   ArrowUp,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   EyeOff,
@@ -23,6 +25,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Subtitles,
@@ -37,6 +40,7 @@ import {
 import {
   ASPECT_DIMENSIONS,
   BACKGROUND_TEMPLATES,
+  COLOR_FILTER_PRESETS,
   STYLE_PRESETS,
   URDU_QUOTES_LIBRARY,
 } from '../data/presets';
@@ -67,7 +71,7 @@ const UrduKeyboard = lazy(() =>
   import('./UrduKeyboard').then((m) => ({ default: m.UrduKeyboard }))
 );
 
-export type MobileTab = 'text' | 'fonts' | 'style' | 'animate' | 'captions' | 'canvas';
+export type MobileTab = 'text' | 'fonts' | 'style' | 'animate' | 'captions' | 'filters' | 'canvas';
 
 interface MobileBottomDockProps {
   activeTab: MobileTab | null;
@@ -237,6 +241,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
   const [styleSub, setStyleSub] = useState<'presets' | 'color' | 'shadow' | 'effects' | 'box'>('presets');
   const [animSub, setAnimSub] = useState<'in' | 'loop' | 'out'>('in');
   const [canvasSub, setCanvasSub] = useState<'media' | 'bg' | 'layers'>('media');
+  const [sheetExpanded, setSheetExpanded] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [showQuotes, setShowQuotes] = useState(false);
   const [phoneticMode, setPhoneticMode] = useState(false);
@@ -333,17 +338,18 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
   };
 
   const navItems: { id: MobileTab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'text', label: 'Text', icon: <Type className="h-[18px] w-[18px]" /> },
-    { id: 'fonts', label: 'Fonts', icon: <BookOpen className="h-[18px] w-[18px]" /> },
-    { id: 'style', label: 'Style', icon: <Palette className="h-[18px] w-[18px]" /> },
-    { id: 'animate', label: 'Motion', icon: <Sparkles className="h-[18px] w-[18px]" /> },
+    { id: 'text', label: 'Text', icon: <Type className="h-[16px] w-[16px]" /> },
+    { id: 'fonts', label: 'Fonts', icon: <BookOpen className="h-[16px] w-[16px]" /> },
+    { id: 'style', label: 'Style', icon: <Palette className="h-[16px] w-[16px]" /> },
+    { id: 'animate', label: 'Motion', icon: <Sparkles className="h-[16px] w-[16px]" /> },
     {
       id: 'captions',
       label: 'Captions',
-      icon: <Subtitles className="h-[18px] w-[18px]" />,
+      icon: <Subtitles className="h-[16px] w-[16px]" />,
       badge: captionLayers.length > 0 ? captionLayers.length : undefined,
     },
-    { id: 'canvas', label: 'Canvas', icon: <ImageIcon className="h-[18px] w-[18px]" /> },
+    { id: 'filters', label: 'Filters', icon: <SlidersHorizontal className="h-[16px] w-[16px]" /> },
+    { id: 'canvas', label: 'Canvas', icon: <ImageIcon className="h-[16px] w-[16px]" /> },
   ];
 
   return (
@@ -389,23 +395,23 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
         }}
       />
 
-      {/* Compact Android Video Scrubber Bar (always visible in Video Mode) */}
+      {/* Compact CapCut-Style Android Video Scrubber Bar (maximizes video preview area!) */}
       {mode === 'video' && (
         <div
-          className="flex items-center gap-2.5 px-3 py-2"
+          className="flex items-center gap-2 px-2.5 py-1"
           style={{ borderBottom: '1px solid var(--border-subtle)' }}
         >
           <button
             type="button"
             onClick={onTogglePlay}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
-            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-0.5" />}
+            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 translate-x-0.5" />}
           </button>
 
-          <span className="shrink-0 font-mono text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-            {formatClock(currentTime)}
+          <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            {formatClock(currentTime)}/{formatClock(duration)}
           </span>
 
           <input
@@ -421,45 +427,49 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
           <button
             type="button"
             onClick={() => onUpdateBackground({ muted: !background.muted })}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
             style={{ color: background.muted ? '#ef4444' : 'var(--text-secondary)' }}
           >
-            {background.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {background.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
           </button>
 
           <button
             type="button"
             onClick={onAddCaptionAtPlayhead}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition active:scale-95"
+            className="flex h-7 shrink-0 items-center gap-0.5 rounded-full px-2 text-[10px] font-semibold transition active:scale-95"
             style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent-strong)' }}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3 w-3" />
             <span>Cue</span>
           </button>
         </div>
       )}
 
-      {/* Active Tool Bottom Sheet Panel */}
+      {/* Active Tool Bottom Sheet Panel (CapCut compact 29dvh default so Video Preview stays BIG, expandable to 48dvh in 1 tap!) */}
       {activeTab && (
         <div
-          className="flex max-h-[44dvh] flex-col overflow-hidden"
+          className={`flex flex-col overflow-hidden transition-[max-height] duration-150 ${
+            sheetExpanded ? 'max-h-[48dvh]' : 'max-h-[29dvh]'
+          }`}
           style={{ borderBottom: '1px solid var(--border-subtle)' }}
         >
-          {/* Sheet Header Handle + Clear Gold Checkmark Done Button */}
+          {/* Compact CapCut Sheet Header + Expand/Shrink + Clear Gold Checkmark Done Button */}
           <div
-            className="flex items-center justify-between px-4 py-2"
+            className="flex items-center justify-between px-3 py-1.5"
             style={{ borderBottom: '1px solid var(--border-subtle)' }}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <span
-                className="h-2 w-2 rounded-full"
+                className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: 'var(--accent)' }}
               />
-              <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <span className="text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {activeTab === 'fonts'
                   ? `Urdu Fonts (${fonts.length})`
                   : activeTab === 'captions'
                   ? `Video Captions (${captionLayers.length})`
+                  : activeTab === 'filters'
+                  ? 'Filters & Color Adjust'
                   : activeTab === 'canvas'
                   ? 'Media, Canvas & Layers'
                   : activeTab === 'animate'
@@ -469,19 +479,37 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
                   : 'Edit Urdu Text'}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onChangeTab(null)}
-              className="flex h-8.5 items-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-sm transition active:scale-95"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--accent-ink)',
-                boxShadow: '0 2px 10px rgba(229, 184, 92, 0.28)',
-              }}
-            >
-              <Check className="h-3.5 w-3.5 stroke-[2.8]" />
-              <span>Done</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSheetExpanded((e) => !e)}
+                className="flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95"
+                style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
+                title={sheetExpanded ? 'Compact view (larger video)' : 'Expand panel'}
+              >
+                {sheetExpanded ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetExpanded(false);
+                  onChangeTab(null);
+                }}
+                className="flex h-7 items-center gap-1 rounded-full px-3 text-[11px] font-bold shadow-sm transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-ink)',
+                  boxShadow: '0 2px 8px rgba(229, 184, 92, 0.25)',
+                }}
+              >
+                <Check className="h-3 w-3 stroke-[2.8]" />
+                <span>Done</span>
+              </button>
+            </div>
           </div>
 
           {/* Sticky All-Captions vs This-Cue Scope Bar when editing a caption */}
@@ -1484,7 +1512,139 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
               </Suspense>
             )}
 
-            {/* ================ TAB 6: MEDIA, CANVAS, FILTERS & LAYERS ================ */}
+            {/* ================ TAB 6: 14 PRO VIDEO & PHOTO FILTERS + COLOR ADJUST ================ */}
+            {activeTab === 'filters' && (
+              <div className="space-y-2.5 pt-2">
+                {/* Horizontal CapCut-Style Swipeable Filter Cards */}
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {COLOR_FILTER_PRESETS.map((flt) => {
+                    const active = (background.filterPreset || 'none') === flt.id;
+                    return (
+                      <button
+                        key={flt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateBackground({
+                            filterPreset: flt.id,
+                            filterIntensity: flt.id === 'none' ? 1 : background.filterIntensity ?? 1,
+                          })
+                        }
+                        className="relative flex w-16 shrink-0 flex-col overflow-hidden rounded-xl text-center transition active:scale-95"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          boxShadow: active
+                            ? 'inset 0 0 0 2px var(--accent)'
+                            : 'inset 0 0 0 1px var(--border-subtle)',
+                        }}
+                      >
+                        <div
+                          className="relative flex h-12 w-full items-center justify-center"
+                          style={{ background: flt.previewBg }}
+                        >
+                          <span
+                            dir="rtl"
+                            className="text-xs font-semibold text-white drop-shadow"
+                            style={{ fontFamily: '"Mehr Nastaliq Web", serif' }}
+                          >
+                            {flt.urduName}
+                          </span>
+                          {active && (
+                            <span
+                              className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full"
+                              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                            >
+                              <Check className="h-2.5 w-2.5 stroke-[3]" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate px-1 py-1 text-[9.5px] font-semibold">
+                          {flt.name}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Filter Strength + Reset */}
+                {(background.filterPreset && background.filterPreset !== 'none') && (
+                  <div
+                    className="space-y-2 rounded-2xl p-2.5"
+                    style={{ backgroundColor: 'var(--bg-surface)' }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--accent-strong)' }}>
+                        Filter Strength
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateBackground({
+                            filterPreset: 'none',
+                            filterIntensity: 1,
+                            saturation: 1,
+                            brightness: 1,
+                            contrast: 1,
+                            blur: 0,
+                          })
+                        }
+                        className="text-[10px] font-semibold text-rose-400"
+                      >
+                        Reset All
+                      </button>
+                    </div>
+                    <MobileSlider
+                      label="Intensity"
+                      value={Math.round((background.filterIntensity ?? 1) * 100)}
+                      min={0}
+                      max={100}
+                      suffix="%"
+                      onChange={(v) => onUpdateBackground({ filterIntensity: v / 100 })}
+                    />
+                  </div>
+                )}
+
+                {/* Compact 2-Column CapCut Color Adjust Sliders */}
+                <div
+                  className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-2xl p-2.5"
+                  style={{ backgroundColor: 'var(--bg-surface)' }}
+                >
+                  <MobileSlider
+                    label="Brightness"
+                    value={Math.round(background.brightness * 100)}
+                    min={40}
+                    max={160}
+                    suffix="%"
+                    onChange={(v) => onUpdateBackground({ brightness: v / 100 })}
+                  />
+                  <MobileSlider
+                    label="Contrast"
+                    value={Math.round(background.contrast * 100)}
+                    min={50}
+                    max={180}
+                    suffix="%"
+                    onChange={(v) => onUpdateBackground({ contrast: v / 100 })}
+                  />
+                  <MobileSlider
+                    label="Saturation"
+                    value={Math.round((background.saturation ?? 1) * 100)}
+                    min={0}
+                    max={200}
+                    suffix="%"
+                    onChange={(v) => onUpdateBackground({ saturation: v / 100 })}
+                  />
+                  <MobileSlider
+                    label="Vignette"
+                    value={Math.round(background.vignette * 100)}
+                    min={0}
+                    max={100}
+                    suffix="%"
+                    onChange={(v) => onUpdateBackground({ vignette: v / 100 })}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ================ TAB 7: MEDIA, CANVAS & LAYERS ================ */}
             {activeTab === 'canvas' && (
               <div className="space-y-3">
                 <div className="flex gap-1.5">
@@ -1718,8 +1878,8 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
         </div>
       )}
 
-      {/* Fixed Native Android Bottom Navigation Dock */}
-      <nav className="grid grid-cols-6 px-1 pt-1.5 pb-safe">
+      {/* Fixed Compact CapCut-Style Android Bottom Navigation Dock */}
+      <nav className="grid grid-cols-7 px-0.5 pt-1 pb-safe">
         {navItems.map((item) => {
           const active = activeTab === item.id;
           return (
@@ -1727,21 +1887,21 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = React.memo(({
               key={item.id}
               type="button"
               onClick={() => onChangeTab(active ? null : item.id)}
-              className="relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition active:scale-95"
+              className="relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition active:scale-95"
               style={{
                 color: active ? 'var(--accent-strong)' : 'var(--text-secondary)',
               }}
             >
               <div
-                className="flex h-7 w-11 items-center justify-center rounded-full transition"
+                className="flex h-6 w-9 items-center justify-center rounded-full transition"
                 style={{ backgroundColor: active ? 'var(--accent-soft)' : 'transparent' }}
               >
                 {item.icon}
               </div>
-              <span className="text-[10px] font-medium">{item.label}</span>
+              <span className="text-[9.5px] font-medium leading-tight">{item.label}</span>
               {item.badge !== undefined && (
                 <span
-                  className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                  className="absolute top-0.5 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[8.5px] font-bold"
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
                 >
                   {item.badge}

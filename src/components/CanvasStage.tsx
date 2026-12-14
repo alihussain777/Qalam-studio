@@ -592,7 +592,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     <div
       ref={stageRef}
       className={`stage-backdrop relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden select-none ${
-        isMobile ? 'px-3 pt-2 pb-2' : 'p-4'
+        isMobile ? 'px-2 pt-1 pb-1' : 'p-4'
       }`}
       style={{ backgroundColor: 'var(--bg-stage)' }}
       onDragOver={(e) => {
@@ -648,8 +648,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         </div>
       ) : (
         <div
-          className={`flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-full px-2 py-1 ${
-            isMobile ? 'mb-2' : 'mb-3'
+          className={`flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-full px-2 py-0.5 ${
+            isMobile ? 'mb-1' : 'mb-3 py-1'
           }`}
           style={{
             backgroundColor: 'var(--bg-panel)',

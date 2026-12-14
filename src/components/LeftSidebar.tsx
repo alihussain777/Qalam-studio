@@ -24,6 +24,7 @@ import {
 import {
   ASPECT_DIMENSIONS,
   BACKGROUND_TEMPLATES,
+  COLOR_FILTER_PRESETS,
   STYLE_PRESETS,
   URDU_QUOTES_LIBRARY,
 } from '../data/presets';
@@ -701,6 +702,74 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* 14 Pro Video & Photo Color Filters */}
+            <div
+              className="space-y-2 rounded-xl border p-3"
+              style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span>Video &amp; Photo Filters (14)</span>
+                {background.filterPreset && background.filterPreset !== 'none' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateBackground({ filterPreset: 'none', filterIntensity: 1, saturation: 1 })
+                    }
+                    className="text-[10px] font-semibold text-rose-400 hover:underline"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {COLOR_FILTER_PRESETS.map((flt) => {
+                  const active = (background.filterPreset || 'none') === flt.id;
+                  return (
+                    <button
+                      key={flt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateBackground({
+                          filterPreset: flt.id,
+                          filterIntensity: flt.id === 'none' ? 1 : background.filterIntensity ?? 1,
+                        })
+                      }
+                      className="overflow-hidden rounded-lg border text-center transition hover:brightness-110"
+                      style={{
+                        borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                      }}
+                    >
+                      <div
+                        className="flex h-8 items-center justify-center text-[11px] font-medium text-white"
+                        style={{ background: flt.previewBg, fontFamily: '"Mehr Nastaliq Web", serif' }}
+                      >
+                        {flt.urduName}
+                      </div>
+                      <div className="truncate py-0.5 text-[9.5px] font-medium">{flt.name}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              {background.filterPreset && background.filterPreset !== 'none' && (
+                <SliderRow
+                  label="Filter Strength"
+                  value={Math.round((background.filterIntensity ?? 1) * 100)}
+                  min={0}
+                  max={100}
+                  suffix="%"
+                  onChange={(v) => onUpdateBackground({ filterIntensity: v / 100 })}
+                />
+              )}
+              <SliderRow
+                label="Saturation"
+                value={Math.round((background.saturation ?? 1) * 100)}
+                min={0}
+                max={200}
+                suffix="%"
+                onChange={(v) => onUpdateBackground({ saturation: v / 100 })}
+              />
             </div>
 
             {/* Background Colors, Pattern & Filters */}

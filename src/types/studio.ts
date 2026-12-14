@@ -136,6 +136,37 @@ export interface TextLayer {
 
 export type BackgroundType = 'gradient' | 'solid' | 'image' | 'video' | 'demo-video';
 
+export type VideoFilterId =
+  | 'none'
+  | 'cinematic'
+  | 'warm-gold'
+  | 'vintage'
+  | 'noir'
+  | 'moody'
+  | 'vivid'
+  | 'emerald'
+  | 'sunset'
+  | 'cool-blue'
+  | 'dramatic'
+  | 'soft-pastel'
+  | 'cyber-neon'
+  | 'sepia-classic';
+
+export interface ColorFilterPreset {
+  id: VideoFilterId;
+  name: string;
+  urduName: string;
+  previewBg: string;
+  brightness: number;
+  contrast: number;
+  saturate: number;
+  sepia: number;
+  grayscale: number;
+  hueRotate: number;
+  tintColor?: string;
+  tintOpacity?: number;
+}
+
 export interface BackgroundConfig {
   type: BackgroundType;
   solidColor: string;
@@ -152,6 +183,9 @@ export interface BackgroundConfig {
   mediaWidth?: number;
   mediaHeight?: number;
   demoScene: 'midnight-aurora' | 'golden-dust' | 'emerald-waves' | 'crimson-cinema';
+  filterPreset?: VideoFilterId;
+  filterIntensity?: number; // 0..1
+  saturation?: number;      // 0..2
   brightness: number; // 0.3..1.7
   contrast: number;   // 0.5..1.8
   blur: number;       // 0..24

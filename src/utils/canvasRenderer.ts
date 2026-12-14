@@ -1,6 +1,8 @@
+import { COLOR_FILTER_PRESETS } from '../data/presets';
 import type {
   AppSettings,
   BackgroundConfig,
+  ColorFilterPreset,
   LayerBounds,
   SnapGuide,
   StudioMode,
@@ -283,6 +285,45 @@ function drawPatternOverlay(
   ctx.restore();
 }
 
+const FILTER_MAP = new Map<string, ColorFilterPreset>(
+  COLOR_FILTER_PRESETS.map((f) => [f.id, f])
+);
+
+function buildBackgroundFilter(bg: BackgroundConfig, w: number): {
+  filterStr: string;
+  tintColor?: string;
+  tintOpacity: number;
+} {
+  const preset = bg.filterPreset && bg.filterPreset !== 'none' ? FILTER_MAP.get(bg.filterPreset) : undefined;
+  const k = clamp01(bg.filterIntensity ?? 1);
+
+  const lerp1 = (target: number) => 1 + (target - 1) * k;
+  const lerp0 = (target: number) => target * k;
+
+  const brightness = (bg.brightness ?? 1) * (preset ? lerp1(preset.brightness) : 1);
+  const contrast = (bg.contrast ?? 1) * (preset ? lerp1(preset.contrast) : 1);
+  const saturate = (bg.saturation ?? 1) * (preset ? lerp1(preset.saturate) : 1);
+  const sepia = preset ? lerp0(preset.sepia) : 0;
+  const grayscale = preset ? lerp0(preset.grayscale) : 0;
+  const hueRotate = preset ? lerp0(preset.hueRotate) : 0;
+  const blur = bg.blur ?? 0;
+
+  const parts: string[] = [];
+  if (Math.abs(brightness - 1) > 0.01) parts.push(`brightness(${brightness.toFixed(3)})`);
+  if (Math.abs(contrast - 1) > 0.01) parts.push(`contrast(${contrast.toFixed(3)})`);
+  if (Math.abs(saturate - 1) > 0.01) parts.push(`saturate(${saturate.toFixed(3)})`);
+  if (sepia > 0.01) parts.push(`sepia(${sepia.toFixed(3)})`);
+  if (grayscale > 0.01) parts.push(`grayscale(${grayscale.toFixed(3)})`);
+  if (Math.abs(hueRotate) > 0.3) parts.push(`hue-rotate(${hueRotate.toFixed(1)}deg)`);
+  if (blur > 0.1) parts.push(`blur(${(blur * (w / 1080)).toFixed(2)}px)`);
+
+  return {
+    filterStr: parts.length > 0 ? parts.join(' ') : 'none',
+    tintColor: preset?.tintColor,
+    tintOpacity: preset?.tintOpacity ? preset.tintOpacity * k : 0,
+  };
+}
+
 function drawBackground(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -294,11 +335,8 @@ function drawBackground(
 ) {
   ctx.save();
 
-  const needsFilter =
-    Math.abs(bg.brightness - 1) > 0.01 || Math.abs(bg.contrast - 1) > 0.01 || bg.blur > 0.1;
-  const filterStr = needsFilter
-    ? `brightness(${bg.brightness}) contrast(${bg.contrast})${bg.blur > 0 ? ` blur(${bg.blur * (w / 1080)}px)` : ''}`
-    : 'none';
+  const { filterStr, tintColor, tintOpacity } = buildBackgroundFilter(bg, w);
+  const needsFilter = filterStr !== 'none';
 
   if (bg.type === 'video') {
     ctx.fillStyle = '#050608';
@@ -335,10 +373,13 @@ function drawBackground(
     ctx.drawImage(bgImage, (w - dw) / 2, (h - dh) / 2, dw, dh);
     if (needsFilter) ctx.filter = 'none';
   } else if (bg.type === 'solid') {
+    if (needsFilter) ctx.filter = filterStr;
     ctx.fillStyle = bg.solidColor;
     ctx.fillRect(0, 0, w, h);
     drawPatternOverlay(ctx, w, h, bg.pattern, time);
+    if (needsFilter) ctx.filter = 'none';
   } else {
+    if (needsFilter) ctx.filter = filterStr;
     const rad = ((bg.gradientAngle - 90) * Math.PI) / 180;
     const x0 = w / 2 - (Math.cos(rad) * w) / 2;
     const y0 = h / 2 - (Math.sin(rad) * h) / 2;
@@ -351,6 +392,13 @@ function drawBackground(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
     drawPatternOverlay(ctx, w, h, bg.pattern, time);
+    if (needsFilter) ctx.filter = 'none';
+  }
+
+  // Cinematic filter color-grade wash
+  if (tintColor && tintOpacity > 0.005) {
+    ctx.fillStyle = hexToRgba(tintColor, tintOpacity);
+    ctx.fillRect(0, 0, w, h);
   }
 
   // Tint overlay
@@ -647,6 +695,9 @@ export function renderStudioFrame(opts: RenderFrameOptions): RenderFrameResult {
       background.pattern,
       background.imageUrl || '',
       background.imageFit,
+      background.filterPreset || 'none',
+      background.filterIntensity ?? 1,
+      background.saturation ?? 1,
       background.brightness,
       background.contrast,
       background.blur,
