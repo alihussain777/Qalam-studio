@@ -168,6 +168,16 @@ function patchGradleReleaseConfig() {
 
   fs.writeFileSync(appGradlePath, gradle, 'utf8');
   console.log(`Patched app/build.gradle -> versionCode=${versionCode}, versionName=${versionName}`);
+
+  // Prevent flaky 10s Gradle wrapper download timeouts on CI runners
+  const wrapperPropsPath = path.join(androidDir, 'gradle', 'wrapper', 'gradle-wrapper.properties');
+  if (fs.existsSync(wrapperPropsPath)) {
+    let props = fs.readFileSync(wrapperPropsPath, 'utf8');
+    props = props
+      .replace(/networkTimeout=\d+/, 'networkTimeout=60000')
+      .replace(/retries=\d+/, 'retries=3');
+    fs.writeFileSync(wrapperPropsPath, props, 'utf8');
+  }
 }
 
 await generateIcons();
